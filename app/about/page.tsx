@@ -1,69 +1,58 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Sparkles, ShieldCheck, Zap, Heart } from 'lucide-react';
+import { Leaf, Shirt, Flame, ArrowRight } from 'lucide-react';
+
+export const metadata = { title: 'Our story' };
+
+const PILLARS = [
+  { icon: Leaf, title: 'Zero deadstock', text: 'Every piece is printed only after it’s ordered. Nothing piles up in a warehouse, nothing goes to landfill.' },
+  { icon: Shirt, title: 'Heavyweight by default', text: '240 GSM combed cotton tees and 380 GSM fleece hoodies that feel substantial and keep their shape.' },
+  { icon: Flame, title: 'Loud, on purpose', text: 'Graphics with heat. Sharp DTF prints built to survive 30+ washes without cracking or fading.' },
+];
 
 export default function AboutPage() {
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-16">
-      
-      {/* Header */}
-      <div className="text-center max-w-2xl mx-auto space-y-4">
-        <div className="relative w-20 h-20 rounded-full p-1 bg-gradient-to-tr from-hotbee-500 to-amber-300 shadow-glow-gold-lg mx-auto">
-          <Image src="/logo-256.jpg" alt="HOTBEE Brand" width={80} height={80} className="rounded-full object-cover" />
-        </div>
-        <span className="text-xs font-bold uppercase tracking-widest text-hotbee-500">
-          Our Brand Narrative
-        </span>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-white">
-          THE HOTBEE STORY
-        </h1>
-        <p className="text-xs sm:text-sm text-gray-300 leading-relaxed font-light">
-          HOTBEE was born out of a desire to break away from fast-fashion compromises. We combine heavyweight 240 GSM combed cotton garments with automated Qikink print-on-demand technology to deliver luxury streetwear.
-        </p>
-      </div>
-
-      {/* Pillars */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass-panel p-6 rounded-3xl border border-hotbee-500/20 space-y-3">
-          <div className="p-3 rounded-full bg-hotbee-500/10 text-hotbee-500 border border-hotbee-500/20 w-fit">
-            <Zap className="w-6 h-6" />
+    <div>
+      <section className="relative overflow-hidden bg-ink text-white">
+        <div className="honeycomb absolute inset-0" aria-hidden />
+        <div className="container-x relative grid items-center gap-10 py-20 lg:grid-cols-2 lg:py-28">
+          <div>
+            <p className="eyebrow text-honey">Our story</p>
+            <h1 className="mt-3 font-display text-5xl font-extrabold leading-[0.95] tracking-tight sm:text-7xl">
+              Be as <span className="text-honey">bee.</span>
+            </h1>
+            <p className="mt-6 max-w-lg text-lg leading-relaxed text-white/70">
+              Bees don’t waste. They build with purpose and they move with energy. HOTBEE started with the same idea:
+              streetwear that hits hard, made only when someone actually wants it.
+            </p>
           </div>
-          <h3 className="text-base font-extrabold text-white">Zero Waste POD</h3>
-          <p className="text-xs text-gray-300 leading-relaxed font-light">
-            Every garment is printed on-demand only when an order is placed, eliminating deadstock and environmental waste.
-          </p>
-        </div>
-
-        <div className="glass-panel p-6 rounded-3xl border border-hotbee-500/20 space-y-3">
-          <div className="p-3 rounded-full bg-hotbee-500/10 text-hotbee-500 border border-hotbee-500/20 w-fit">
-            <ShieldCheck className="w-6 h-6" />
+          <div className="flex justify-center lg:justify-end">
+            <Image src="/logo.jpeg" alt="HOTBEE mascot" width={420} height={420} className="rounded-[2rem] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)]" priority />
           </div>
-          <h3 className="text-base font-extrabold text-white">Heavyweight Fabrics</h3>
-          <p className="text-xs text-gray-300 leading-relaxed font-light">
-            We source 240 GSM 100% combed cotton and 350 GSM fleece so every piece feels substantial, durable, and luxurious.
-          </p>
+        </div>
+      </section>
+
+      <section className="container-x py-16 lg:py-24">
+        <div className="grid gap-4 md:grid-cols-3">
+          {PILLARS.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="card p-7">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-honey-soft text-honey-deep">
+                <Icon className="h-5 w-5" />
+              </span>
+              <h2 className="mt-5 font-display text-xl font-bold">{title}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-ink-muted">{text}</p>
+            </div>
+          ))}
         </div>
 
-        <div className="glass-panel p-6 rounded-3xl border border-hotbee-500/20 space-y-3">
-          <div className="p-3 rounded-full bg-hotbee-500/10 text-hotbee-500 border border-hotbee-500/20 w-fit">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <h3 className="text-base font-extrabold text-white">Amber Gold Vibe</h3>
-          <p className="text-xs text-gray-300 leading-relaxed font-light">
-            Inspired by precision, energy, and electric honey aesthetics, our graphics represent raw creativity.
-          </p>
+        <div className="mt-16 text-center">
+          <h2 className="h-section">Ready to wear the heat?</h2>
+          <Link href="/products" className="btn btn-primary btn-lg mt-6">
+            Shop the collection <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
-      </div>
-
-      {/* CTA */}
-      <div className="glass-panel p-8 sm:p-12 rounded-3xl text-center space-y-4 border border-hotbee-500/30">
-        <h2 className="text-2xl font-extrabold text-white">Ready to Upgrade Your Streetwear Wardrobe?</h2>
-        <Link href="/products" className="glass-btn-primary inline-block px-8 py-3.5 rounded-full text-xs font-bold shadow-glow-gold">
-          Explore HOTBEE Drops
-        </Link>
-      </div>
-
+      </section>
     </div>
   );
 }

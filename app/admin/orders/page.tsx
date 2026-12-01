@@ -1,90 +1,59 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import {
-  ShoppingCart,
-  Printer,
-  Loader2,
-  RefreshCw,
-  AlertTriangle,
-  Search,
-  Package,
-  TrendingUp,
-  Clock,
-  CheckCircle2,
-  Truck,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { Search, RefreshCw, Loader2, Printer, Phone, ShoppingCart, MessageCircle } from 'lucide-react';
 import { useStore } from '@/lib/store';
-import { AdminSidebar } from '@/components/AdminSidebar';
 import { useAdminGuard } from '@/lib/useAdminGuard';
 import { ORDER_STATUS_LABEL } from '@/lib/qikink';
 import { Order } from '@/lib/types';
+import { isDataUrl } from '@/lib/images';
+import { AdminShell, Notice } from '@/components/admin/AdminShell';
+import { STATUS_STYLE } from '@/components/admin/StatusBadge';
 
-const STATUS_FILTERS: (Order['status'] | 'all')[] = [
-  'all',
-  'placed',
-  'qikink_submitted',
-  'printing',
-  'shipped',
-  'delivered',
-  'cancelled',
-];
-
-const STATUS_OPTIONS: Order['status'][] = [
-  'placed',
-  'qikink_submitted',
-  'printing',
-  'shipped',
-  'delivered',
-  'cancelled',
-];
-
-const STATUS_BADGE_STYLE: Record<Order['status'], { bg: string; text: string; border: string }> = {
-  placed: { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/20' },
-  qikink_submitted: { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/20' },
-  printing: { bg: 'bg-orange-500/10', text: 'text-orange-400', border: 'border-orange-500/20' },
-  shipped: { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/20' },
-  delivered: { bg: 'bg-emerald-500/10', text: 'text-emerald-400', border: 'border-emerald-500/20' },
-  cancelled: { bg: 'bg-red-500/10', text: 'text-red-400', border: 'border-red-500/20' },
-};
+const STATUSES: Order['status'][] = ['placed', 'qikink_submitted', 'printing', 'shipped', 'delivered', 'cancelled'];
 
 export default function AdminOrdersPage() {
-  const router = useRouter();
-  const { ready, checking } = useAdminGuard();
-  const { orders, updateOrderStatus } = useStore();
-
-  const [filterStatus, setFilterStatus] = useState<Order['status'] | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const { ready } = useAdminGuard();
+  const { orders, updateOrderStatus, refreshOrders } = useStore();
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [filter, setFilter] = useState<Order['status'] | 'all'>('all');
+  const [query, setQuery] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
-  // Calculate order metrics
-  const totalRevenue = useMemo(
-    () => orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
-    [orders]
-  );
-  const inProduction = useMemo(
-    () => orders.filter((o) => o.status === 'printing' || o.status === 'qikink_submitted').length,
-    [orders]
-  );
-  const deliveredCount = useMemo(
-    () => orders.filter((o) => o.status === 'delivered').length,
-    [orders]
-  );
-
-  const filteredOrders = useMemo(() => {
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
     return orders.filter((o) => {
-      const matchStatus = filterStatus === 'all' || o.status === filterStatus;
-      const matchQuery =
-        !searchQuery ||
-        o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        o.customerPhone.includes(searchQuery) ||
-        (o.qikinkOrderId && o.qikinkOrderId.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchStatus && matchQuery;
+      if (filter !== 'all' && o.status !== filter) return false;
+      if (!q) return true;
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.customerPhone.includes(q) ||
+        (o.qikinkOrderId || '').toLowerCase().includes(q)
+      );
     });
-  }, [orders, filterStatus, searchQuery]);
+  }, [orders, filter, query]);
+
+  useEffect(() => {
+    if (!ready) return;
+    refreshOrders().then((r) => {
+      setLoadError(r.ok ? '' : r.message || 'Could not load orders.');
+      setLoadingOrders(false);
+    });
+  }, [ready, refreshOrders]);
+
+  const changeStatus = async (id: string, status: Order['status']) => {
+    setSaveError('');
+    const r = await updateOrderStatus(id, status);
+    if (!r.saved) setSaveError(`Order #${id}: status changed on this screen but not saved. ${r.message || ''}`);
+  };
+
+  const countFor = (s: Order['status'] | 'all') => (s === 'all' ? orders.length : orders.filter((o) => o.status === s).length);
 
   const runSync = async () => {
     setSyncing(true);
@@ -92,7 +61,8 @@ export default function AdminOrdersPage() {
     try {
       const res = await fetch('/api/orders/sync', { method: 'POST' });
       const data = await res.json();
-      setSyncMessage(data?.message || data?.error || 'Sync completed successfully.');
+      setSyncMessage(data?.message || data?.error || 'Sync completed.');
+      await refreshOrders();
     } catch {
       setSyncMessage('Network error during sync.');
     } finally {
@@ -100,311 +70,128 @@ export default function AdminOrdersPage() {
     }
   };
 
-  if (checking || !ready) {
-    return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-8 h-8 text-hotbee-500 animate-spin" />
-        <span className="text-xs text-gray-400 font-mono">Loading orders & fulfillment ledger...</span>
-      </div>
-    );
-  }
+  const whatsappLink = (o: Order) => {
+    const digits = o.customerPhone.replace(/\D/g, '').slice(-10);
+    const text = `Hi ${o.customerName.split(' ')[0]}, this is HOTBEE about your order #${o.id}.`;
+    return `https://wa.me/91${digits}?text=${encodeURIComponent(text)}`;
+  };
 
   return (
-    <div className="flex flex-col md:flex-row min-h-[calc(100vh-5rem)]">
-      <AdminSidebar />
+    <AdminShell
+      title="Orders"
+      subtitle="Update a status from the dropdown. Orders with a Qikink ID were sent to print automatically."
+      actions={
+        <button onClick={runSync} disabled={syncing} className="btn btn-primary btn-sm">
+          {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          {syncing ? 'Syncing…' : 'Sync from Qikink'}
+        </button>
+      }
+    >
+      {syncMessage && <div className="mb-5"><Notice tone="info" onClose={() => setSyncMessage('')}>{syncMessage}</Notice></div>}
+      {loadError && <div className="mb-5"><Notice tone="error" onClose={() => setLoadError('')}>{loadError} Showing only orders placed from this browser.</Notice></div>}
+      {saveError && <div className="mb-5"><Notice tone="error" onClose={() => setSaveError('')}>{saveError}</Notice></div>}
 
-      <main className="flex-1 p-4 sm:p-6 lg:p-10 space-y-6 lg:space-y-8 max-w-7xl">
-        {/* Top Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gradient-to-r from-hotbee-500/10 via-transparent to-transparent p-6 rounded-3xl border border-hotbee-500/20">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-hotbee-500/10 border border-hotbee-500/30 text-[10px] font-extrabold uppercase tracking-widest text-hotbee-400 mb-2">
-              <Truck className="w-3 h-3 text-hotbee-500" /> Fulfillment Management
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
-              <span>Customer Orders &</span>
-              <span className="text-gradient-gold">POD Sync</span>
-            </h1>
-            <p className="text-xs text-gray-400 mt-1 max-w-2xl leading-relaxed">
-              Real-time synchronization with Qikink automated print-on-demand fulfillment.
-            </p>
-          </div>
-
-          <button
-            onClick={runSync}
-            disabled={syncing}
-            className="glass-btn-primary px-5 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-glow-gold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-60 w-full sm:w-auto justify-center shrink-0"
-          >
-            {syncing ? (
-              <Loader2 className="w-4 h-4 text-black animate-spin" />
-            ) : (
-              <RefreshCw className="w-4 h-4 text-black" />
-            )}
-            <span>{syncing ? 'Syncing Qikink...' : 'Sync from Qikink API'}</span>
-          </button>
+      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+          {(['all', ...STATUSES] as const).map((s) => (
+            <button
+              key={s}
+              onClick={() => setFilter(s)}
+              aria-pressed={filter === s}
+              className={`flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-[13px] font-medium ${
+                filter === s ? 'bg-ink text-white' : 'border border-line bg-white hover:border-ink'
+              }`}
+            >
+              {s === 'all' ? 'All' : ORDER_STATUS_LABEL[s]}
+              <span className={`rounded-full px-1.5 text-[11px] ${filter === s ? 'bg-white/15' : 'bg-sand'}`}>{countFor(s)}</span>
+            </button>
+          ))}
         </div>
-
-        {syncMessage && (
-          <div
-            role="status"
-            className="glass-panel p-4 rounded-2xl border border-hotbee-500/30 text-xs text-hotbee-400 flex items-center gap-2 animate-scale-pop"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{syncMessage}</span>
-          </div>
-        )}
-
-        {/* 4 Summary Stat Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="glass-card card-shine p-4 rounded-2xl border border-white/5 space-y-1">
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">Total Orders</span>
-              <Package className="w-3.5 h-3.5 text-hotbee-500" />
-            </div>
-            <p className="text-xl sm:text-2xl font-black text-white">{orders.length}</p>
-            <span className="text-[10px] text-gray-500">All-time received</span>
-          </div>
-
-          <div className="glass-card card-shine p-4 rounded-2xl border border-white/5 space-y-1">
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">Gross Volume</span>
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-            </div>
-            <p className="text-xl sm:text-2xl font-black text-white">
-              ₹{totalRevenue.toLocaleString('en-IN')}
-            </p>
-            <span className="text-[10px] text-gray-500">Collected via Razorpay</span>
-          </div>
-
-          <div className="glass-card card-shine p-4 rounded-2xl border border-white/5 space-y-1">
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">In Production</span>
-              <Clock className="w-3.5 h-3.5 text-amber-400" />
-            </div>
-            <p className="text-xl sm:text-2xl font-black text-white">{inProduction}</p>
-            <span className="text-[10px] text-gray-500">Printing or submitted</span>
-          </div>
-
-          <div className="glass-card card-shine p-4 rounded-2xl border border-white/5 space-y-1">
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">Delivered</span>
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            </div>
-            <p className="text-xl sm:text-2xl font-black text-white">{deliveredCount}</p>
-            <span className="text-[10px] text-gray-500">Completed shipments</span>
-          </div>
+        <div className="relative lg:w-72">
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Order ID, name or phone"
+            aria-label="Search orders"
+            className="input h-10 rounded-full pl-10"
+          />
         </div>
+      </div>
 
-        {/* Filter and Search Bar */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          {/* Status filter pills */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {STATUS_FILTERS.map((st) => (
-              <button
-                key={st}
-                onClick={() => setFilterStatus(st)}
-                aria-pressed={filterStatus === st}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-[11px] font-bold transition-all ${
-                  filterStatus === st
-                    ? 'bg-hotbee-500 text-black shadow-glow-gold-sm font-extrabold'
-                    : 'bg-white/5 text-gray-300 border border-white/10 hover:border-hotbee-500/30'
-                }`}
-              >
-                {st === 'all' ? 'All Orders' : ORDER_STATUS_LABEL[st]}
-              </button>
-            ))}
-          </div>
-
-          {/* Search box */}
-          <div className="relative min-w-[240px]">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search by order ID, name, phone..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full glass-input rounded-xl pl-9 pr-3 py-1.5 text-xs text-white border-white/10 focus:border-hotbee-500/50"
-            />
-          </div>
+      {loadingOrders && orders.length === 0 ? (
+        <div className="space-y-3">{[...Array(4)].map((_, i) => <div key={i} className="skeleton h-28" />)}</div>
+      ) : filtered.length === 0 ? (
+        <div className="card flex flex-col items-center p-12 text-center">
+          <ShoppingCart className="h-10 w-10 text-ink-faint" />
+          <p className="mt-3 font-semibold">{orders.length ? 'No orders match' : 'No orders yet'}</p>
+          <p className="mt-1 text-sm text-ink-muted">{orders.length ? 'Try a different filter or search.' : 'New orders appear here as soon as customers check out.'}</p>
         </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((o) => (
+            <article key={o.id} className="card p-4 sm:p-5">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                  <div className="flex -space-x-3">
+                    {o.items.slice(0, 3).map((it, i) => (
+                      <span key={i} className="relative h-14 w-11 shrink-0 overflow-hidden rounded-lg bg-sand ring-2 ring-white">
+                        <Image src={it.productImage} alt="" fill sizes="44px" unoptimized={isDataUrl(it.productImage || '')} className="object-cover" />
+                      </span>
+                    ))}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-x-2 text-sm">
+                      <span className="font-semibold">#{o.id}</span>
+                      <span className="text-ink-muted">
+                        {new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    </p>
+                    <p className="truncate text-sm font-medium">{o.customerName}</p>
+                    <p className="truncate text-xs text-ink-muted">
+                      {o.items.map((i) => `${i.productTitle} (${i.selectedSize}) ×${i.quantity}`).join(', ')}
+                    </p>
+                    <p className="truncate text-xs text-ink-muted">
+                      {o.shippingAddress.city}, {o.shippingAddress.state} {o.shippingAddress.pincode}
+                    </p>
+                  </div>
+                </div>
 
-        {filteredOrders.length === 0 ? (
-          <div className="glass-panel p-12 rounded-3xl text-center border border-white/10 space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto text-gray-500">
-              <ShoppingCart className="w-6 h-6" />
-            </div>
-            <p className="text-sm font-bold text-white">No matching orders found</p>
-            <p className="text-xs text-gray-400 max-w-sm mx-auto">
-              {filterStatus === 'all' && !searchQuery
-                ? 'Incoming customer orders will appear here automatically upon checkout.'
-                : 'No orders match your filter or search query. Try clearing filters.'}
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Mobile Cards */}
-            <div className="space-y-3 lg:hidden">
-              {filteredOrders.map((o) => {
-                const badge = STATUS_BADGE_STYLE[o.status] || STATUS_BADGE_STYLE.placed;
-                return (
-                  <article
-                    key={o.id}
-                    className="glass-card card-shine rounded-2xl p-4 border border-white/10 space-y-3"
+                <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                  <div className="mr-2 text-left lg:text-right">
+                    <p className="font-display text-lg font-extrabold">₹{o.totalAmount.toLocaleString('en-IN')}</p>
+                    <p className={`text-xs font-semibold ${o.paymentStatus === 'paid' ? 'text-leaf' : 'text-honey-deep'}`}>
+                      {o.paymentStatus === 'paid' ? 'Paid online' : 'Cash on delivery'}
+                    </p>
+                  </div>
+                  <label className="sr-only" htmlFor={`st-${o.id}`}>Status for {o.id}</label>
+                  <select
+                    id={`st-${o.id}`}
+                    value={o.status}
+                    onChange={(e) => changeStatus(o.id, e.target.value as Order['status'])}
+                    className={`h-9 cursor-pointer rounded-full border-0 px-4 text-xs font-semibold ring-1 ring-line ${STATUS_STYLE[o.status]}`}
                   >
-                    <div className="flex justify-between items-start gap-3">
-                      <div>
-                        <p className="font-bold text-white text-sm font-mono">{o.id}</p>
-                        <p className="text-[10px] text-gray-500">
-                          {new Date(o.createdAt).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </p>
-                      </div>
-                      <p className="font-extrabold text-white text-base">
-                        ₹{o.totalAmount.toLocaleString('en-IN')}
-                      </p>
-                    </div>
-
-                    <div className="text-[11px] space-y-1 bg-white/[0.02] p-3 rounded-xl border border-white/5">
-                      <p className="font-semibold text-white">{o.customerName}</p>
-                      <a href={`tel:${o.customerPhone}`} className="text-hotbee-400 block font-mono">
-                        {o.customerPhone}
-                      </a>
-                      <p className="text-gray-400 text-[10px]">
-                        {o.shippingAddress.street}, {o.shippingAddress.city}, {o.shippingAddress.state}{' '}
-                        {o.shippingAddress.pincode}
-                      </p>
-                      <div className="pt-1 flex items-center gap-1 font-mono text-[10px]">
-                        <span className="text-gray-500">Qikink:</span>
-                        {o.qikinkOrderId ? (
-                          <span className="text-hotbee-400">{o.qikinkOrderId}</span>
-                        ) : (
-                          <span className="text-amber-400">Awaiting Submission</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 items-center">
-                      <label className="flex-1">
-                        <span className="sr-only">Status for order {o.id}</span>
-                        <select
-                          value={o.status}
-                          onChange={(e) => updateOrderStatus(o.id, e.target.value as Order['status'])}
-                          className="w-full bg-[#0a0d15] text-[11px] font-bold text-hotbee-400 border border-white/10 rounded-xl px-3 py-2 cursor-pointer focus:border-hotbee-500/50"
-                        >
-                          {STATUS_OPTIONS.map((s) => (
-                            <option key={s} value={s}>
-                              {ORDER_STATUS_LABEL[s]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        onClick={() => router.push(`/order-confirmation/${o.id}`)}
-                        className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:text-white hover:border-hotbee-500/40 transition-colors"
-                        aria-label={`View invoice for ${o.id}`}
-                      >
-                        <Printer className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            {/* Desktop Table */}
-            <div className="hidden lg:block glass-panel rounded-3xl border border-white/10 overflow-hidden shadow-glow-gold-sm">
-              <table className="w-full text-xs text-left text-gray-300">
-                <thead className="text-[10px] font-extrabold uppercase text-hotbee-400 bg-white/[0.02] border-b border-white/10">
-                  <tr>
-                    <th scope="col" className="py-3.5 px-4">Order ID & Date</th>
-                    <th scope="col" className="py-3.5 px-4">Customer Details</th>
-                    <th scope="col" className="py-3.5 px-4">Shipping Destination</th>
-                    <th scope="col" className="py-3.5 px-4">Total Amount</th>
-                    <th scope="col" className="py-3.5 px-4">Qikink Reference</th>
-                    <th scope="col" className="py-3.5 px-4">Fulfillment Status</th>
-                    <th scope="col" className="py-3.5 px-4 text-right">Invoice</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {filteredOrders.map((o) => {
-                    const badge = STATUS_BADGE_STYLE[o.status] || STATUS_BADGE_STYLE.placed;
-                    return (
-                      <tr key={o.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-white font-mono">{o.id}</div>
-                          <div className="text-[10px] text-gray-500 font-mono mt-0.5">
-                            {new Date(o.createdAt).toLocaleDateString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-white">{o.customerName}</div>
-                          <a
-                            href={`tel:${o.customerPhone}`}
-                            className="text-[10px] text-hotbee-400 hover:underline font-mono"
-                          >
-                            {o.customerPhone}
-                          </a>
-                        </td>
-                        <td className="py-3.5 px-4 max-w-[14rem] truncate text-[11px] text-gray-400">
-                          {o.shippingAddress.city}, {o.shippingAddress.state} ({o.shippingAddress.pincode})
-                        </td>
-                        <td className="py-3.5 px-4 font-black text-white whitespace-nowrap">
-                          ₹{o.totalAmount.toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono">
-                          {o.qikinkOrderId ? (
-                            <span className="text-hotbee-400 font-semibold">{o.qikinkOrderId}</span>
-                          ) : (
-                            <span
-                              className="text-amber-400/80 inline-flex items-center gap-1 text-[11px]"
-                              title="Awaiting automated sync with Qikink"
-                            >
-                              <AlertTriangle className="w-3 h-3 shrink-0" /> Pending
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <label>
-                            <span className="sr-only">Status for order {o.id}</span>
-                            <select
-                              value={o.status}
-                              onChange={(e) =>
-                                updateOrderStatus(o.id, e.target.value as Order['status'])
-                              }
-                              className={`text-[10px] font-bold rounded-lg px-2.5 py-1 cursor-pointer border focus:outline-none transition-colors ${badge.bg} ${badge.text} ${badge.border}`}
-                            >
-                              {STATUS_OPTIONS.map((s) => (
-                                <option key={s} value={s} className="bg-[#0a0d15] text-white">
-                                  {ORDER_STATUS_LABEL[s]}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <button
-                            onClick={() => router.push(`/order-confirmation/${o.id}`)}
-                            className="p-2 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:text-white hover:border-hotbee-500/40 transition-colors"
-                            aria-label={`View invoice for ${o.id}`}
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </main>
-    </div>
+                    {STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>)}
+                  </select>
+                  <a href={whatsappLink(o)} target="_blank" rel="noreferrer" className="btn-icon h-9 w-9 border border-line text-leaf" title="WhatsApp customer" aria-label={`WhatsApp ${o.customerName}`}>
+                    <MessageCircle className="h-4 w-4" />
+                  </a>
+                  <a href={`tel:${o.customerPhone}`} className="btn-icon h-9 w-9 border border-line" title="Call customer" aria-label={`Call ${o.customerName}`}>
+                    <Phone className="h-4 w-4" />
+                  </a>
+                  <Link href={`/order-confirmation/${o.id}`} className="btn-icon h-9 w-9 border border-line" title="Receipt" aria-label={`Receipt for ${o.id}`}>
+                    <Printer className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+              <p className="mt-3 border-t border-line pt-3 text-xs text-ink-muted">
+                Qikink: {o.qikinkOrderId ? <b className="font-mono text-ink">{o.qikinkOrderId}</b> : <span className="text-honey-deep">not sent yet. Place it on board.qikink.com if needed</span>}
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+    </AdminShell>
   );
 }

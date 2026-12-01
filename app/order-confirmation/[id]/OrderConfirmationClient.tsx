@@ -4,152 +4,114 @@ import React, { useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import confetti from 'canvas-confetti';
-import { CheckCircle2, Truck, Printer, ArrowRight, Zap } from 'lucide-react';
+import { Check, Truck, Printer, ArrowRight, MessageCircle } from 'lucide-react';
 import { useStore } from '@/lib/store';
-import { Realistic3DCard } from '@/components/Realistic3DCard';
+import { SITE } from '@/lib/siteConfig';
 
 export default function OrderConfirmationClient({ orderId }: { orderId: string }) {
   const { getOrder } = useStore();
   const order = getOrder(orderId);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     try {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#ff9d00', '#ffd000', '#ffffff', '#e67e00']
-      });
-    } catch (e) {}
+      confetti({ particleCount: 90, spread: 70, origin: { y: 0.35 }, colors: ['#f5a400', '#ffc23d', '#15130f', '#ffffff'] });
+    } catch {}
   }, []);
 
   if (!order) {
     return (
-      <div className="max-w-md mx-auto py-24 px-4 text-center space-y-4">
-        <h2 className="text-xl font-bold text-white">Order Details Found</h2>
-        <p className="text-xs text-gray-400">Order ID #{orderId} is registered in the system.</p>
-        <Link href="/track-order" className="glass-btn-primary inline-block px-6 py-2.5 rounded-full text-xs font-bold">
-          Go to Track Order Page
-        </Link>
+      <div className="container-x max-w-md py-24 text-center">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-white">
+          <Check className="h-7 w-7" />
+        </span>
+        <h1 className="mt-5 font-display text-2xl font-extrabold">Order #{orderId}</h1>
+        <p className="mt-2 text-sm text-ink-muted">Your order is registered. You can follow its progress any time.</p>
+        <Link href={`/track-order?id=${encodeURIComponent(orderId)}`} className="btn btn-primary mt-6">Track this order</Link>
       </div>
     );
   }
 
-  // Only claim a print job exists when Qikink actually returned an order id.
   const synced = Boolean(order.qikinkOrderId) && order.status !== 'placed';
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      
-      {/* Celebration Header */}
-      <Realistic3DCard maxTilt={5} scale={1.01}>
-      <div className="glass-panel p-8 sm:p-12 rounded-3xl text-center space-y-4 border border-hotbee-500/30 shadow-glow-gold-lg bg-gradient-to-b from-hotbee-surface to-hotbee-darker">
-        <div className="w-16 h-16 rounded-full bg-hotbee-500/20 border border-hotbee-500/40 text-hotbee-500 mx-auto flex items-center justify-center animate-bounce">
-          <CheckCircle2 className="w-10 h-10" />
-        </div>
-        <span className="text-xs font-bold uppercase tracking-widest text-hotbee-500">
-          {order.paymentStatus === 'paid' ? 'Payment Received' : 'Order Placed'}
-          {synced ? ' & Sent to Printing' : ''}
+    <div className="container-x max-w-3xl py-12 lg:py-16">
+      <div className="text-center">
+        <span className="mx-auto flex h-16 w-16 animate-pop-in items-center justify-center rounded-full bg-leaf text-white">
+          <Check className="h-8 w-8" strokeWidth={3} />
         </span>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-white">
-          THANK YOU FOR YOUR ORDER!
-        </h1>
-        <p className="text-xs sm:text-sm text-gray-300 max-w-md mx-auto font-light">
-          We have sent order confirmation details to <b className="text-white">{order.customerEmail}</b>. Your order is queued for printing.
+        <p className="eyebrow mt-6">
+          {order.paymentStatus === 'paid' ? 'Payment received' : 'Order placed'}
+          {synced ? ' · Sent to print' : ''}
         </p>
-
-        <div className="inline-flex items-center gap-4 bg-hotbee-darker px-6 py-3 rounded-2xl border border-hotbee-500/20 text-xs text-gray-200">
-          <div>Order ID: <b className="text-hotbee-500">{order.id}</b></div>
-          <span>•</span>
-          <div>Tracking No: <b className="text-white">{order.trackingNumber}</b></div>
+        <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Thank you, {order.customerName.split(' ')[0]}!</h1>
+        <p className="mx-auto mt-3 max-w-md text-ink-muted">
+          A confirmation is on its way to <b className="text-ink">{order.customerEmail}</b>. We’ll print your order fresh and ship it within 24–48 hours.
+        </p>
+        <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-x-6 gap-y-1 rounded-2xl bg-white px-6 py-3 text-sm ring-1 ring-line">
+          <span>Order <b>#{order.id}</b></span>
+          <span className="text-ink-muted">Tracking <b className="text-ink">{order.trackingNumber}</b></span>
         </div>
       </div>
-      </Realistic3DCard>
 
-      {/* Details Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        
-        {/* Shipping & Delivery Box */}
-        <div className="glass-panel p-6 rounded-3xl border border-hotbee-500/20 space-y-3">
-          <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-            <Truck className="w-4 h-4 text-hotbee-500" /> Shipping & Delivery Address
-          </h3>
-          <div className="text-xs text-gray-300 space-y-1">
-            <p className="font-bold text-white">{order.shippingAddress.fullName}</p>
+      <div className="mt-10 grid gap-5 md:grid-cols-2">
+        <div className="card card-pad">
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><Truck className="h-4 w-4 text-honey-deep" /> Delivering to</h2>
+          <div className="mt-3 space-y-0.5 text-sm text-ink-muted">
+            <p className="font-semibold text-ink">{order.shippingAddress.fullName}</p>
             <p>{order.shippingAddress.street}</p>
-            <p>{order.shippingAddress.city}, {order.shippingAddress.state} - {order.shippingAddress.pincode}</p>
-            <p>Phone: {order.shippingAddress.phone}</p>
+            <p>{order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.pincode}</p>
+            <p>{order.shippingAddress.phone}</p>
           </div>
-          <div className="pt-2 border-t border-hotbee-500/10 text-xs">
-            <span className="text-gray-400">Estimated Delivery: </span>
-            <b className="text-amber-400">{order.estimatedDelivery}</b>
-          </div>
+          <p className="mt-4 border-t border-line pt-3 text-sm">Estimated delivery: <b>{order.estimatedDelivery}</b></p>
         </div>
-
-        {/* Qikink POD Status Box */}
-        <div className="glass-panel p-6 rounded-3xl border border-hotbee-500/20 space-y-3">
-          <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-            <Zap className="w-4 h-4 text-hotbee-500" /> Automated Qikink Status
-          </h3>
-          <div className="text-xs text-gray-300 space-y-2">
-            <div className={`flex items-center gap-2 font-bold ${synced ? 'text-hotbee-500' : 'text-amber-400'}`}>
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{synced ? 'Sent to Qikink Printing Engine' : 'Waiting to be sent to printing'}</span>
-            </div>
-            <p className="text-gray-400">Payment Status: <b className="text-white uppercase">{order.paymentStatus}</b> ({order.paymentMethod})</p>
-            <p className="text-gray-400">Qikink Reference ID: <b className="text-white">{order.qikinkOrderId || 'Pending'}</b></p>
-          </div>
+        <div className="card card-pad">
+          <h2 className="text-sm font-semibold">Payment</h2>
+          <p className="mt-3 text-sm text-ink-muted">{order.paymentMethod}</p>
+          <span className={`chip mt-2 ${order.paymentStatus === 'paid' ? 'bg-leaf-soft text-leaf' : 'bg-honey-soft text-honey-deep'}`}>
+            {order.paymentStatus === 'paid' ? 'Paid' : 'Pay on delivery'}
+          </span>
+          <p className="mt-4 border-t border-line pt-3 text-sm text-ink-muted">
+            Print status: <b className="text-ink">{synced ? 'Sent to the press' : 'Queued for printing'}</b>
+          </p>
         </div>
-
       </div>
 
-      {/* Ordered Items Table */}
-      <div className="glass-panel p-6 rounded-3xl border border-hotbee-500/20 space-y-4">
-        <h3 className="text-sm font-extrabold text-white">Items in this Order</h3>
-        <div className="divide-y divide-hotbee-500/10">
+      <div className="card card-pad mt-5">
+        <h2 className="text-sm font-semibold">Your items</h2>
+        <ul className="mt-3 divide-y divide-line">
           {order.items.map((item, i) => (
-            <div key={i} className="py-3 flex items-center gap-4 text-xs">
-              <div className="relative w-12 h-14 rounded-lg overflow-hidden bg-hotbee-darker shrink-0">
-                <Image src={item.productImage} alt={item.productTitle} fill className="object-cover" />
-              </div>
-              <div className="flex-1">
-                <h4 className="font-bold text-white">{item.productTitle}</h4>
-                <p className="text-gray-400">Size: {item.selectedSize} | Color: {item.selectedColor} | Qty: {item.quantity}</p>
-              </div>
-              <span className="font-extrabold text-white">₹{(item.price * item.quantity).toLocaleString('en-IN')}</span>
-            </div>
+            <li key={i} className="flex items-center gap-4 py-3">
+              <span className="relative h-16 w-[52px] shrink-0 overflow-hidden rounded-lg bg-sand">
+                <Image src={item.productImage} alt="" fill sizes="52px" unoptimized={item.productImage?.startsWith('data:')} className="object-cover" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{item.productTitle}</span>
+                <span className="text-xs text-ink-muted">Size {item.selectedSize} · {item.selectedColor} · Qty {item.quantity}</span>
+              </span>
+              <span className="text-sm font-semibold">₹{(item.price * item.quantity).toLocaleString('en-IN')}</span>
+            </li>
           ))}
-        </div>
-
-        {/* Pricing Breakdown */}
-        <div className="border-t border-hotbee-500/15 pt-4 text-xs text-gray-300 space-y-1 text-right">
-          <p>Subtotal: <b>₹{order.subtotal.toLocaleString('en-IN')}</b></p>
-          {order.discount > 0 && <p className="text-hotbee-500">Discount: <b>-₹{order.discount.toLocaleString('en-IN')}</b></p>}
-          <p>Shipping: <b>{order.shippingFee === 0 ? 'FREE' : `₹${order.shippingFee}`}</b></p>
-          <p className="text-sm font-extrabold text-white pt-2">Total Amount Paid: <span className="text-gradient-gold">₹{order.totalAmount.toLocaleString('en-IN')}</span></p>
-        </div>
+        </ul>
+        <dl className="mt-3 space-y-1.5 border-t border-line pt-4 text-sm">
+          <div className="flex justify-between text-ink-muted"><dt>Subtotal</dt><dd className="text-ink">₹{order.subtotal.toLocaleString('en-IN')}</dd></div>
+          {order.discount > 0 && <div className="flex justify-between text-leaf"><dt>Discount</dt><dd>−₹{order.discount.toLocaleString('en-IN')}</dd></div>}
+          <div className="flex justify-between text-ink-muted"><dt>Shipping</dt><dd className="text-ink">{order.shippingFee === 0 ? 'Free' : `₹${order.shippingFee}`}</dd></div>
+          <div className="flex justify-between pt-2 text-base font-bold"><dt>Total</dt><dd>₹{order.totalAmount.toLocaleString('en-IN')}</dd></div>
+        </dl>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-        <Link
-          href={`/track-order?id=${order.id}`}
-          className="glass-btn-primary px-8 py-3.5 rounded-full font-bold text-xs flex items-center gap-2 shadow-glow-gold hover:scale-105 transition-all w-full sm:w-auto justify-center"
-        >
-          <Truck className="w-4 h-4 text-black" />
-          <span>Track Delivery Live</span>
-          <ArrowRight className="w-4 h-4 text-black" />
+      <div className="no-print mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+        <Link href={`/track-order?id=${order.id}`} className="btn btn-primary btn-lg">
+          Track my order <ArrowRight className="h-4 w-4" />
         </Link>
-
-        <button
-          onClick={() => window.print()}
-          className="glass-btn-secondary px-8 py-3.5 rounded-full font-bold text-xs flex items-center gap-2 hover:scale-105 transition-all w-full sm:w-auto justify-center"
-        >
-          <Printer className="w-4 h-4 text-hotbee-500" />
-          <span>Print / Download PDF Invoice</span>
+        <button onClick={() => window.print()} className="btn btn-outline btn-lg">
+          <Printer className="h-4 w-4" /> Print receipt
         </button>
+        <a href={SITE.whatsappUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-lg">
+          <MessageCircle className="h-4 w-4" /> Need help?
+        </a>
       </div>
-
     </div>
   );
 }

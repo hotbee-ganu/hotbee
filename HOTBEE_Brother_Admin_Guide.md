@@ -1,6 +1,6 @@
 # HOTBEE — Brother's Master Admin & Operations Guide
 
-_Last updated: 28 October 2026 — Official Production Release_
+_Last updated: 1 December 2026 — new Product Studio (front + back photos on one product)_
 
 ---
 
@@ -9,39 +9,42 @@ _Last updated: 28 October 2026 — Official Production Release_
 | Portal | Website URL | Login Details / Notes |
 |---|---|---|
 | **HOTBEE Storefront** | https://hotbee.netlify.app | Public customer store where customers buy T-shirts. |
-| **Admin Command Center** | https://hotbee.netlify.app/admin/login | **PIN: `1234`** (Works on phone & laptop) |
+| **Admin** | https://hotbee.netlify.app/admin/login | Use the admin PIN Dhiraj gave you (works on phone & laptop) |
 | **Qikink Print Factory** | https://board.qikink.com | Your POD dashboard to make designs and check wallet. |
 | **Razorpay Dashboard** | https://dashboard.razorpay.com | Tracks UPI/Card payments & bank settlements (T+2 days). |
 
 ---
 
-## 2. HOW TO ADD NEW T-SHIRTS TO THE STORE (30 SECONDS)
+## 2. HOW TO ADD A NEW PRODUCT (ABOUT 1 MINUTE)
 
-You never need to touch code or enter complicated image links. Just follow these 4 steps:
+Every product has **one page with all its photos**: front, back, sides. You never upload the back as a separate product again.
 
-### Step 1 — Get the Mockup & SKU from Qikink
-1. Log in to **board.qikink.com**.
-2. Create or open your T-shirt design.
-3. Download the **mockup image** (PNG or JPG).
-4. Copy the **Product SKU** (e.g., `MRnHs-Bk` for Men's Round Neck Black).
+### Step 1: Get the photos & SKU from Qikink
+1. Log in to **board.qikink.com** and open your design.
+2. Download the **front** mockup and the **back** mockup (plus sides if you have them).
+3. Tip: name the files like `honey-tee-front.png` and `honey-tee-back.png`. The admin then puts them in the right place by itself.
+4. Copy the **Product SKU** (e.g. `MRnHs-Bk`).
 
-### Step 2 — Log in to HOTBEE Admin
-1. Go to **hotbee.netlify.app/admin/login** on your phone or laptop.
-2. Enter PIN: `1234` and tap **Enter Command Center**.
+### Step 2: Add product
+1. Log in at **hotbee.netlify.app/admin/login**.
+2. Tap the yellow **+ Add product** button (top of the menu).
+3. **Photos:** drag *all* the photos into the big box at the top (or tap **Choose photos** and select them together).
+   - They land in the slots: **Front · Back · Left side · Right side · Close-up · On model**.
+   - Something in the wrong slot? **Drag it onto the right slot** and they swap.
+   - You can also tap any single empty slot to add just that photo.
+4. **Details:** product name, category (sets sizes, fabric & colours automatically), selling price, MRP, Qikink SKU.
+5. Check the **Store preview** on the right (tap *Front / Back* to see both sides).
+6. Tap **Publish to store**. Done, it's live.
 
-### Step 3 — Drag & Drop the Image
-1. Click **Designs** in the sidebar menu (or go to **/admin/designs**).
-2. Drag and drop your mockup image into the upload box (or tap **"Choose design files"**).
-3. The design immediately appears in your library.
+### Forgot the back photo? / Want to change something?
+1. Go to **Products**. Any product without a back photo shows a yellow **"Add back photo"** tag.
+2. Tap **Edit**, drop the back photo into the **Back** slot, tap **Save changes**.
+3. The same screen changes the price, name, SKU, or hides the product (switch off **Visible on store**).
 
-### Step 4 — 1-Click Publish to Live Store
-1. On the design card, click the orange **"Publish"** button.
-2. Fill in 4 simple fields:
-   - **Title**: e.g., *HOTBEE Oversized Cyber Tee*
-   - **Category**: Select *Round Neck T-Shirt*, *Oversized*, or *Hoodie* (automatically sets sizes S, M, L, XL, XXL).
-   - **Qikink SKU**: Paste your SKU (e.g., `MRnHs-Bk`).
-   - **Selling Price**: e.g., `₹899` (and MRP `₹1,499`).
-3. Click **"Publish to Store"**. It is immediately LIVE for customers to buy!
+### Already uploaded front and back separately in the Design library?
+1. Open **Design library**.
+2. Tick the front photo first, then the back photo.
+3. Tap **Create product** at the bottom. Both photos open in the Product Studio as one product.
 
 ---
 
@@ -70,7 +73,7 @@ Delivery completed → Money lands in your bank account!
 2. Click any product and select a size (e.g., **L**).
 3. Tap **Add to Cart** → **Proceed to Checkout**.
 4. Enter test delivery address & mobile number.
-5. Apply promo code: `WELCOME10` or `HOTBEE25`.
+5. Apply promo code: `WELCOME200` (₹200 off) or `HOTBEE10` (10% off above ₹1,499).
 6. Choose **Razorpay UPI** to test live checkout.
 7. Check the confirmation screen & download the Tax Invoice.
 
@@ -78,8 +81,9 @@ Delivery completed → Money lands in your bank account!
 1. Go to **hotbee.netlify.app/admin/orders**.
 2. Your test order will appear at the top.
 3. Verify customer address, phone number & total amount.
-4. Click **"Sync from Qikink"** to verify factory status sync.
-5. Go to **hotbee.netlify.app/track-order** and enter the Order ID (e.g., `HB-1001`) to see the live timeline.
+4. Change the status from the dropdown on each order. It is saved for everyone. Tap the green WhatsApp button to message the customer.
+5. Click **"Sync from Qikink"** to pull the latest factory status.
+6. Go to **hotbee.netlify.app/track-order** and enter the Order ID (e.g. `HB-12345`) **and the phone number** used for the order to see the timeline.
 
 ---
 
@@ -102,4 +106,5 @@ Delivery completed → Money lands in your bank account!
 1. **Keep ₹1,500 – ₹2,500 in your Qikink Wallet:** Qikink deducts the raw blank tee cost (~₹380) automatically from your wallet when printing. If your wallet is empty, orders will pause. Top up at _board.qikink.com → Wallet_.
 2. **Check Admin Daily:** Open **hotbee.netlify.app/admin/orders** once a day to see new orders.
 3. **Hit "Sync from Qikink":** Once every morning, tap the sync button to refresh tracking numbers.
-4. **Keep adding fresh designs:** Whenever you make a cool new concept on Qikink, publish it to HOTBEE immediately to give customers new drops!
+4. **Keep adding fresh designs:** Whenever you make a new design on Qikink, add it with **+ Add product**, always with the front *and* back photo.
+5. **Check "Needs your attention"** on the Dashboard: it lists products missing a back photo or a Qikink SKU.

@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS public.products (
     created_at TIMESTAMPTZ DEFAULT timezone('utc', now()) NOT NULL
 );
 
+-- Angle label per image ("Front", "Back", "Left side"...), same order as images.
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS image_labels TEXT[];
+
 -- If products already existed with a UUID id, widen it to TEXT.
 DO $$
 BEGIN

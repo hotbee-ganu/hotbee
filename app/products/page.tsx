@@ -1,171 +1,170 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Search, SlidersHorizontal, ArrowUpDown, X } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { Search, X, Heart } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { CATEGORY_NAMES } from '@/lib/productPresets';
 import { ProductCard } from '@/components/ProductCard';
+
+const SORTS = [
+  { value: 'featured', label: 'Featured' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'price-low', label: 'Price: low to high' },
+  { value: 'price-high', label: 'Price: high to low' },
+];
 
 function ProductsContent() {
   const searchParams = useSearchParams();
-  const initialCategory = searchParams.get('category') || 'All';
+  const router = useRouter();
+  const category = searchParams.get('category') || 'All';
+  const wishlistOnly = searchParams.get('wishlist') === '1';
   const initialSearch = searchParams.get('search') || '';
 
-  const { products } = useStore();
-  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
-  const [searchQuery, setSearchQuery] = useState<string>(initialSearch);
-  const [sortBy, setSortBy] = useState<string>('featured');
+  const { products, productsLoading, wishlist } = useStore();
+  const [search, setSearch] = useState(initialSearch);
+  const [sortBy, setSortBy] = useState('featured');
 
-  // Navbar links change only the URL while this page stays mounted, so follow it.
-  useEffect(() => {
-    setSelectedCategory(initialCategory);
-    setSearchQuery(initialSearch);
-  }, [initialCategory, initialSearch]);
+  useEffect(() => setSearch(initialSearch), [initialSearch]);
 
-  const categories = ['All', 'Oversized Tees', 'Premium Hoodies', 'Acid Wash Drop', 'Accessories & Mugs'];
+  const setCategory = (cat: string) => {
+    const params = new URLSearchParams();
+    if (cat !== 'All') params.set('category', cat);
+    if (search.trim()) params.set('search', search.trim());
+    router.replace(params.toString() ? `/products?${params}` : '/products', { scroll: false });
+  };
 
-  const filteredProducts = useMemo(() => {
-    return products
-      .filter((product) => {
-        const matchesCategory =
-          selectedCategory === 'All' || product.category === selectedCategory;
-        const matchesSearch =
-          searchQuery === '' ||
-          product.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          product.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          product.category.toLowerCase().includes(searchQuery.toLowerCase());
-        return matchesCategory && matchesSearch;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'price-low') return a.price - b.price;
-        if (sortBy === 'price-high') return b.price - a.price;
-        if (sortBy === 'rating') return b.rating - a.rating;
-        return 0;
-      });
-  }, [products, selectedCategory, searchQuery, sortBy]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = products.filter((p) => {
+      if (!p.inStock) return false;
+      if (wishlistOnly && !wishlist.includes(p.id)) return false;
+      if (category !== 'All' && p.category !== category) return false;
+      if (q && !`${p.title} ${p.description} ${p.category} ${p.collection}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (sortBy === 'price-low') return [...list].sort((a, b) => a.price - b.price);
+    if (sortBy === 'price-high') return [...list].sort((a, b) => b.price - a.price);
+    if (sortBy === 'newest') return [...list].sort((a, b) => Number(Boolean(b.isNew)) - Number(Boolean(a.isNew)));
+    return list;
+  }, [products, wishlist, wishlistOnly, category, search, sortBy]);
+
+  const title = wishlistOnly ? 'Your wishlist' : category === 'All' ? 'All products' : category;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      
-      {/* Page Header */}
-      <div className="text-center max-w-2xl mx-auto space-y-3">
-        <span className="text-xs font-bold uppercase tracking-widest text-hotbee-500">
-          HOTBEE Catalog
-        </span>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-white">
-          All Apparel & Accessories
-        </h1>
-        <p className="text-xs sm:text-sm text-gray-300 font-light">
-          Premium 240 GSM Combed Cotton, Heavy Fleece Hoodies & Eco-printed Accessories.
+    <div className="container-x py-10 lg:py-14">
+      <header className="flex flex-col gap-2">
+        <nav className="text-xs text-ink-muted" aria-label="Breadcrumb">
+          <Link href="/" className="hover:text-ink">Home</Link> <span className="mx-1.5">/</span>
+          <span className="text-ink">{wishlistOnly ? 'Wishlist' : 'Shop'}</span>
+        </nav>
+        <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">{title}</h1>
+        <p className="text-sm text-ink-muted">
+          {productsLoading ? 'Loading…' : `${filtered.length} ${filtered.length === 1 ? 'piece' : 'pieces'}`}
         </p>
-      </div>
+      </header>
 
-      {/* Category Pills & Filters */}
-      <div className="glass-panel p-4 rounded-2xl border border-hotbee-500/20 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          
-          {/* Category Tabs */}
-          <div className="flex flex-wrap gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
-                  selectedCategory === cat
-                    ? 'glass-btn-primary shadow-glow-gold'
-                    : 'glass-btn-secondary text-gray-300'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          {/* Search Input & Sort Dropdown */}
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Filter catalog..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full glass-input rounded-full pl-9 pr-8 py-2 text-xs"
-              />
-              {searchQuery && (
+      {/* Toolbar */}
+      <div className="sticky top-16 z-30 -mx-4 mt-6 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:top-[72px] lg:-mx-8 lg:px-8">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          {!wishlistOnly ? (
+            <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+              {['All', ...CATEGORY_NAMES].map((cat) => (
                 <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                  key={cat}
+                  onClick={() => setCategory(cat)}
+                  aria-pressed={category === cat}
+                  className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                    category === cat ? 'bg-ink text-white' : 'border border-line bg-white text-ink hover:border-ink'
+                  }`}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  {cat}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Link href="/products" className="btn btn-outline btn-sm w-fit">
+              Back to all products
+            </Link>
+          )}
+
+          <div className="flex gap-2">
+            <div className="relative flex-1 lg:w-64">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search"
+                aria-label="Search products"
+                className="input h-9 rounded-full pl-10 pr-9"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>
-
-            <div className="flex items-center gap-2 bg-hotbee-darker rounded-full px-3 py-2 border border-hotbee-500/20">
-              <ArrowUpDown className="w-3.5 h-3.5 text-hotbee-500" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="bg-transparent text-xs text-white focus:outline-none cursor-pointer"
-              >
-                <option value="featured" className="bg-hotbee-darker">Featured</option>
-                <option value="price-low" className="bg-hotbee-darker">Price: Low to High</option>
-                <option value="price-high" className="bg-hotbee-darker">Price: High to Low</option>
-                <option value="rating" className="bg-hotbee-darker">Highest Rated</option>
-              </select>
-            </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="input h-9 w-auto rounded-full pl-4 text-[13px]"
+              aria-label="Sort products"
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
           </div>
-
         </div>
       </div>
 
-      {/* Active Filter Summary */}
-      <div className="flex items-center justify-between text-xs text-gray-400 px-1">
-        <span>Showing <b>{filteredProducts.length}</b> products</span>
-        {selectedCategory !== 'All' && (
-          <button
-            onClick={() => setSelectedCategory('All')}
-            className="text-hotbee-500 hover:underline"
-          >
-            Clear Category Filter
-          </button>
-        )}
-      </div>
-
-      {/* Products Grid */}
-      {filteredProducts.length === 0 ? (
-        <div className="text-center py-20 glass-panel rounded-3xl space-y-4">
-          <SlidersHorizontal className="w-12 h-12 text-gray-500 mx-auto" />
-          <h3 className="text-lg font-bold text-white">No products found</h3>
-          <p className="text-xs text-gray-400">Try adjusting your category filter or search keywords.</p>
-          <button
-            onClick={() => { setSelectedCategory('All'); setSearchQuery(''); }}
-            className="glass-btn-primary px-6 py-2 rounded-full text-xs font-bold"
-          >
-            Reset Filters
-          </button>
+      {productsLoading && filtered.length === 0 ? (
+        <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-10 lg:grid-cols-4">
+          {[...Array(8)].map((_, i) => (
+            <div key={i}>
+              <div className="skeleton aspect-[4/5] rounded-2xl" />
+              <div className="skeleton mt-3 h-4 w-3/4" />
+              <div className="skeleton mt-2 h-4 w-1/3" />
+            </div>
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="mx-auto mt-16 max-w-sm text-center">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-sand">
+            {wishlistOnly ? <Heart className="h-7 w-7 text-ink-muted" /> : <Search className="h-7 w-7 text-ink-muted" />}
+          </span>
+          <h2 className="mt-4 font-display text-xl font-bold">
+            {wishlistOnly ? 'Nothing saved yet' : 'No matches'}
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            {wishlistOnly ? 'Tap the heart on any piece to save it here.' : 'Try another category or search word.'}
+          </p>
+          <Link href="/products" onClick={() => setSearch('')} className="btn btn-primary mt-6">
+            Browse all products
+          </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
-          {filteredProducts.map((product, index) => (
+        <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-5 lg:grid-cols-4">
+          {filtered.map((product, index) => (
             <ProductCard key={product.id} product={product} priority={index < 4} />
           ))}
         </div>
       )}
-
     </div>
   );
 }
 
 export default function ProductsPage() {
   return (
-    <Suspense fallback={
-      <div className="max-w-7xl mx-auto px-4 py-24 text-center space-y-4">
-        <div className="w-10 h-10 border-2 border-hotbee-500 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-xs text-gray-400">Loading HOTBEE Catalog...</p>
-      </div>
-    }>
+    <Suspense fallback={<div className="container-x min-h-[60vh] py-14" />}>
       <ProductsContent />
     </Suspense>
   );

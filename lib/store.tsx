@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Product, CartItem, Coupon, Order, Review } from './types';
-import { INITIAL_PRODUCTS, INITIAL_COUPONS, INITIAL_REVIEWS, SAMPLE_ORDERS } from './mockData';
+import { INITIAL_PRODUCTS, INITIAL_COUPONS, INITIAL_REVIEWS } from './mockData';
 import { SITE } from './siteConfig';
 
 export interface PlaceOrderResult {
@@ -50,15 +50,17 @@ interface StoreContextType {
     status: Order['status'],
     trackingNumber?: string,
     courierName?: string
-  ) => void;
+  ) => Promise<{ saved: boolean; message?: string }>;
+  /** Admin only: load every customer order from the database. */
+  refreshOrders: () => Promise<{ ok: boolean; message?: string }>;
 
   // Reviews
   addReview: (review: Omit<Review, 'id' | 'date'>) => void;
 
   // Admin
   refreshProducts: () => Promise<void>;
-  addProduct: (product: Product) => Promise<{ success: boolean; message?: string }>;
-  updateProduct: (product: Product) => Promise<{ success: boolean; message?: string }>;
+  addProduct: (product: Product) => Promise<SaveProductResult>;
+  updateProduct: (product: Product) => Promise<SaveProductResult>;
   deleteProduct: (productId: string) => Promise<{ success: boolean; message?: string }>;
   loginAdmin: (pin: string) => Promise<{ success: boolean; message?: string }>;
   logoutAdmin: () => Promise<void>;
@@ -68,6 +70,14 @@ interface StoreContextType {
   discountAmount: number;
   shippingFee: number;
   finalTotal: number;
+}
+
+export interface SaveProductResult {
+  success: boolean;
+  /** 'cloud' = saved to Supabase and visible to every shopper; 'local' = this browser only. */
+  savedTo: 'cloud' | 'local';
+  message?: string;
+  product?: Product;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
@@ -82,13 +92,14 @@ const readJson = <T,>(key: string, fallback: T): T => {
 };
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  // Start empty: showing the demo catalogue first would flash fake products before the real ones load.
+  const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [catalogSource, setCatalogSource] = useState<'supabase' | 'local'>('local');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
-  const [orders, setOrders] = useState<Order[]>(SAMPLE_ORDERS);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<Review[]>(INITIAL_REVIEWS);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
@@ -128,7 +139,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const localCustom = readJson<Product[]>('hotbee_custom_products', []);
       const res = await fetch('/api/products', { cache: 'no-store' });
       const data = await res.json();
-      if (Array.isArray(data?.products) && data.products.length > 0) {
+      // An array (even an empty one) means the database answered: trust it, never mix in demo products.
+      if (Array.isArray(data?.products)) {
         const mergedMap = new Map<string, Product>();
         data.products.forEach((p: Product) => mergedMap.set(p.id, p));
         localCustom.forEach((p: Product) => {
@@ -366,8 +378,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [orders]
   );
 
+  const refreshOrders = useCallback(async () => {
+    try {
+      const res = await fetch('/api/orders', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data?.orders)) {
+        const remote: Order[] = data.orders;
+        setOrders((prev) => {
+          const ids = new Set(remote.map((o) => o.id));
+          return [...remote, ...prev.filter((o) => !ids.has(o.id))].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        });
+        return { ok: true };
+      }
+      return { ok: false, message: data?.error || 'Could not load orders from the database.' };
+    } catch {
+      return { ok: false, message: 'Network error while loading orders.' };
+    }
+  }, []);
+
   const updateOrderStatus = useCallback(
-    (orderId: string, status: Order['status'], trackingNumber?: string, courierName?: string) => {
+    async (orderId: string, status: Order['status'], trackingNumber?: string, courierName?: string) => {
       setOrders((prev) =>
         prev.map((o) =>
           o.id === orderId
@@ -380,6 +412,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : o
         )
       );
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: orderId, status, trackingNumber, courierName }),
+        });
+        const data = await res.json().catch(() => ({}));
+        return res.ok ? { saved: true } : { saved: false, message: data?.error || 'Database did not accept the change.' };
+      } catch {
+        return { saved: false, message: 'Network error. The change was not saved.' };
+      }
     },
     []
   );
@@ -412,14 +455,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(product),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data?.product) {
         const saved: Product = data.product;
         setProducts((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+        return { success: true, savedTo: 'cloud' as const, product: saved };
       }
-      return { success: true };
+      return {
+        success: true,
+        savedTo: 'local' as const,
+        product,
+        message: data?.error || 'The database did not accept the save.',
+      };
     } catch {
-      return { success: true };
+      return { success: true, savedTo: 'local' as const, product, message: 'Network error reaching the database.' };
     }
   }, []);
 
@@ -492,6 +541,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       placeOrder,
       getOrder,
       updateOrderStatus,
+      refreshOrders,
       addReview,
       refreshProducts,
       addProduct: saveProduct,
@@ -528,6 +578,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       placeOrder,
       getOrder,
       updateOrderStatus,
+      refreshOrders,
       addReview,
       refreshProducts,
       saveProduct,

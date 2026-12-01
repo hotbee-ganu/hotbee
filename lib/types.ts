@@ -12,6 +12,12 @@ export interface Product {
   category: string;
   collection: string;
   images: string[];
+  /**
+   * Optional label per image, same order as `images` - e.g. "Front", "Back",
+   * "Left side". When missing, the first image is treated as the front and
+   * the second as the back.
+   */
+  imageLabels?: string[];
   colors: { name: string; hex: string; image?: string }[];
   sizes: string[];
   inStock: boolean;

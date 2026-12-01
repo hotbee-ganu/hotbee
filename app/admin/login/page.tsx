@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { ShieldCheck, ArrowRight, Key, Loader2, Lock, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, Loader2, Lock } from 'lucide-react';
 import { useStore } from '@/lib/store';
 
 export default function AdminLoginPage() {
@@ -21,111 +22,64 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setError('');
     setBusy(true);
-
     const result = await loginAdmin(pin);
-
     if (result.success) {
       router.replace('/admin/dashboard');
     } else {
-      setError(result.message || 'Incorrect Access PIN. Please verify and try again.');
+      setError(result.message || 'That PIN didn’t work. Please try again.');
       setPin('');
       setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-16 relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-hotbee-500/10 rounded-full blur-[120px] pointer-events-none" />
-
-      <div className="relative glass-panel card-shine p-8 sm:p-12 rounded-3xl max-w-md w-full border border-hotbee-500/30 shadow-glow-gold-lg space-y-7 text-center animate-fade-up">
-
-        {/* Conic-gradient spinning logo emblem */}
-        <div className="relative mx-auto w-20 h-20 flex items-center justify-center">
-          <div
-            className="absolute inset-0 rounded-full animate-spin-slow opacity-80 blur-[2px]"
-            style={{
-              background: 'conic-gradient(from 0deg, #ff9d00, #fbbf24, #d97706, transparent 70%, #ff9d00)',
-            }}
-          />
-          <div className="relative w-18 h-18 rounded-full p-1 bg-[#0a0d15] shadow-glow-gold">
-            <Image
-              src="/logo-256.jpg"
-              alt="HOTBEE Admin"
-              width={72}
-              height={72}
-              sizes="72px"
-              className="rounded-full object-cover"
-              priority
-            />
-          </div>
+    <div className="grid min-h-screen lg:grid-cols-2">
+      <div className="relative hidden overflow-hidden bg-ink lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <div className="honeycomb absolute inset-0" aria-hidden />
+        <Link href="/" className="relative font-display text-xl font-extrabold text-white">
+          HOT<span className="text-honey">BEE</span>
+        </Link>
+        <div className="relative">
+          <Image src="/logo.jpeg" alt="" width={300} height={300} className="rounded-3xl" priority />
+          <h2 className="mt-8 font-display text-4xl font-extrabold leading-tight text-white">
+            Run the hive.
+          </h2>
+          <p className="mt-3 max-w-sm text-white/60">Add products, follow orders and keep the store fresh, all from one place.</p>
         </div>
+        <p className="relative text-xs text-white/40">HOTBEE admin</p>
+      </div>
 
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-hotbee-500/10 border border-hotbee-500/30 text-[10px] font-extrabold uppercase tracking-widest text-hotbee-400 mb-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-hotbee-500" />
-            <span>Secure Admin Command</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            HQ Portal <span className="text-gradient-gold">Access</span>
-          </h1>
-          <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-            Manage live orders, production syncing, designs & coupons
-          </p>
-        </div>
+      <div className="flex items-center justify-center bg-paper px-6 py-16">
+        <div className="w-full max-w-sm">
+          <Image src="/logo-256.jpg" alt="HOTBEE" width={56} height={56} className="rounded-full lg:hidden" />
+          <h1 className="mt-6 font-display text-3xl font-extrabold tracking-tight lg:mt-0">Welcome back</h1>
+          <p className="mt-2 text-sm text-ink-muted">Enter your admin PIN to continue.</p>
 
-        {error && (
-          <div
-            role="alert"
-            className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex items-center justify-center gap-2 animate-scale-pop"
-          >
-            <Lock className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+          <form onSubmit={handleLogin} className="mt-8 space-y-4">
+            <div>
+              <label htmlFor="pin" className="label">Admin PIN</label>
+              <div className="relative">
+                <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+                <input
+                  id="pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="current-password"
+                  required
+                  autoFocus
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  className="input h-12 pl-11 font-mono text-lg tracking-[0.3em]"
+                />
+              </div>
+            </div>
+            {error && <p role="alert" className="rounded-xl bg-ember-soft p-3 text-sm text-ember">{error}</p>}
+            <button type="submit" disabled={busy || !adminChecked || !pin} className="btn btn-primary btn-lg w-full">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Log in <ArrowRight className="h-4 w-4" /></>}
+            </button>
+          </form>
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div className="relative">
-            <Key className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-hotbee-500/70" />
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="current-password"
-              placeholder="Enter Admin Access PIN"
-              aria-label="Admin access PIN"
-              required
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              className="w-full glass-input rounded-2xl pl-11 pr-4 py-3.5 text-sm text-center font-mono tracking-widest border-white/10 focus:border-hotbee-500/50 transition-colors"
-              autoFocus
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy || !adminChecked}
-            className="glass-btn-primary w-full py-3.5 rounded-2xl font-extrabold text-xs flex items-center justify-center gap-2 shadow-glow-gold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-60 disabled:hover:scale-100"
-          >
-            {busy ? (
-              <>
-                <Loader2 className="w-4 h-4 text-black animate-spin" />
-                <span>Authorizing Session...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4 text-black" />
-                <span>Enter Command Center</span>
-                <ArrowRight className="w-4 h-4 text-black" />
-              </>
-            )}
-          </button>
-        </form>
-
-        <div className="pt-2 border-t border-white/5">
-          <p className="text-[11px] text-gray-500 leading-relaxed">
-            PIN authentication is cryptographically validated on the server via the{' '}
-            <code className="bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-gray-300 font-mono text-[10px]">ADMIN_PIN</code> environment variable.
-          </p>
+          <Link href="/" className="mt-8 inline-block text-sm text-ink-muted hover:text-ink">← Back to store</Link>
         </div>
       </div>
     </div>

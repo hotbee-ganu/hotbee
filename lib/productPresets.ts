@@ -93,6 +93,7 @@ export const slugify = (value: string) =>
 export const buildProductFromDesign = (input: {
   imageUrl?: string;
   images?: string[];
+  imageLabels?: string[];
   title: string;
   category?: string;
   price: number;
@@ -115,7 +116,12 @@ export const buildProductFromDesign = (input: {
     : input.imageUrl
       ? [input.imageUrl]
       : [];
-  const images = rawImages.filter((img): img is string => typeof img === 'string' && img.trim().length > 0);
+  const keep = rawImages.map((img) => typeof img === 'string' && img.trim().length > 0);
+  const images = rawImages.filter((_, i) => keep[i]);
+  const labels =
+    Array.isArray(input.imageLabels) && input.imageLabels.length === rawImages.length
+      ? input.imageLabels.filter((_, i) => keep[i])
+      : undefined;
 
   return {
     id: input.id || `hb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -131,6 +137,7 @@ export const buildProductFromDesign = (input: {
     category,
     collection: input.collection?.trim() || preset.collection,
     images: images.length > 0 ? images : ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=900&auto=format&fit=crop&q=80'],
+    imageLabels: images.length > 0 ? labels : undefined,
     colors: preset.colors,
     sizes: preset.sizes,
     inStock: true,

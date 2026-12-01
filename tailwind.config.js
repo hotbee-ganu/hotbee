@@ -1,75 +1,91 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
-    "./app/**/*.{js,ts,jsx,tsx,mdx}",
-    "./pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./components/**/*.{js,ts,jsx,tsx,mdx}",
+    './app/**/*.{js,ts,jsx,tsx,mdx}',
+    './components/**/*.{js,ts,jsx,tsx,mdx}',
+    './lib/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {
     extend: {
       colors: {
-        hotbee: {
-          50: '#fffbeb',
-          100: '#fef3c7',
-          200: '#fde047',
-          300: '#facc15',
-          400: '#eab308',
-          500: '#ff9d00', // Primary Amber Gold from logo
-          600: '#d97706',
-          700: '#b45309',
-          800: '#92400e',
-          900: '#78350f',
-          accent: '#ffb800',
-          yellow: '#ffd000',
-          dark: '#060709',
-          darker: '#0a0c10',
-          carbon: '#0e1118',
-          surface: '#12151e',
-          'surface-light': '#181c28',
-          glass: 'rgba(18, 21, 30, 0.72)',
-          'glass-hover': 'rgba(28, 33, 48, 0.82)',
-          'glass-border': 'rgba(255, 157, 0, 0.18)',
-          'glass-light': 'rgba(255, 255, 255, 0.04)',
-          hairline: 'rgba(255, 255, 255, 0.08)',
-        }
+        // HOTBEE design tokens: warm paper, deep ink and a single honey accent.
+        ink: {
+          DEFAULT: '#15130f',
+          soft: '#2b2823',
+          muted: '#6f695f',
+          faint: '#a39d92',
+        },
+        paper: '#faf8f4',
+        sand: {
+          DEFAULT: '#f2eee6',
+          deep: '#e8e2d6',
+        },
+        line: {
+          DEFAULT: '#e7e2d9',
+          strong: '#d6cfc2',
+        },
+        honey: {
+          DEFAULT: '#f5a400',
+          light: '#ffc23d',
+          soft: '#fff3d6',
+          deep: '#9a6000',
+        },
+        ember: {
+          DEFAULT: '#e0481f',
+          soft: '#fdeae3',
+        },
+        leaf: {
+          DEFAULT: '#1f8a4c',
+          soft: '#e4f4ea',
+        },
       },
       fontFamily: {
         sans: ['var(--font-inter)', 'system-ui', '-apple-system', 'sans-serif'],
         display: ['var(--font-jakarta)', 'var(--font-inter)', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        'glow-gold': '0 0 25px -5px rgba(255, 157, 0, 0.45)',
-        'glow-gold-lg': '0 0 45px -5px rgba(255, 157, 0, 0.65)',
-        'glow-subtle': '0 10px 30px -10px rgba(255, 157, 0, 0.25)',
-        'glow-amber-sm': '0 0 15px rgba(255, 157, 0, 0.35)',
-        'glass': '0 12px 35px -8px rgba(0, 0, 0, 0.65)',
-        'card-elevated': '0 20px 40px -15px rgba(0, 0, 0, 0.8), 0 0 1px 1px rgba(255, 157, 0, 0.15)',
+        soft: '0 1px 2px rgba(21,19,15,0.04), 0 4px 16px -4px rgba(21,19,15,0.08)',
+        lift: '0 2px 4px rgba(21,19,15,0.04), 0 18px 40px -12px rgba(21,19,15,0.18)',
+        ring: '0 0 0 4px rgba(245,164,0,0.18)',
+      },
+      borderRadius: {
+        '4xl': '2rem',
       },
       keyframes: {
-        pulseSlow: {
-          '0%, 100%': { opacity: 1, transform: 'scale(1)' },
-          '50%': { opacity: 0.85, transform: 'scale(1.02)' },
+        'fade-up': {
+          from: { opacity: 0, transform: 'translateY(14px)' },
+          to: { opacity: 1, transform: 'translateY(0)' },
         },
-        float: {
-          '0%, 100%': { transform: 'translateY(0px)' },
-          '50%': { transform: 'translateY(-6px)' },
+        'fade-in': {
+          from: { opacity: 0 },
+          to: { opacity: 1 },
         },
-        shimmer: {
-          '100%': { transform: 'translateX(100%)' },
+        'slide-in-right': {
+          from: { transform: 'translateX(100%)' },
+          to: { transform: 'translateX(0)' },
         },
-        gradientShift: {
-          '0%': { backgroundPosition: '0% 50%' },
-          '50%': { backgroundPosition: '100% 50%' },
-          '100%': { backgroundPosition: '0% 50%' },
-        }
+        'slide-in-left': {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(0)' },
+        },
+        'pop-in': {
+          from: { opacity: 0, transform: 'scale(0.96) translateY(8px)' },
+          to: { opacity: 1, transform: 'scale(1) translateY(0)' },
+        },
+        marquee: {
+          from: { transform: 'translateX(0)' },
+          to: { transform: 'translateX(-50%)' },
+        },
       },
       animation: {
-        'pulse-slow': 'pulseSlow 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'float': 'float 5s ease-in-out infinite',
-        'shimmer': 'shimmer 2.5s infinite',
-        'gradient-shift': 'gradientShift 8s ease infinite',
-      }
+        'fade-up': 'fade-up 0.6s cubic-bezier(0.16,1,0.3,1) both',
+        'fade-in': 'fade-in 0.25s ease both',
+        'slide-in-right': 'slide-in-right 0.35s cubic-bezier(0.16,1,0.3,1) both',
+        'slide-in-left': 'slide-in-left 0.35s cubic-bezier(0.16,1,0.3,1) both',
+        'pop-in': 'pop-in 0.3s cubic-bezier(0.16,1,0.3,1) both',
+        marquee: 'marquee 40s linear infinite',
+      },
     },
   },
   plugins: [],
-}
+};

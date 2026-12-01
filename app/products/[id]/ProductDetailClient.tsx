@@ -1,566 +1,551 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
-import { Star, ShieldCheck, Heart, ShoppingBag, Truck, RotateCcw, Zap, Plus, Minus, Check, Ruler, X, ArrowRight, Sparkles, Camera } from 'lucide-react';
+import {
+  Star, Heart, ShoppingBag, Truck, RefreshCw, ShieldCheck, Plus, Minus, Ruler, X, ArrowRight, Repeat2, Check, Banknote,
+} from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { imageLabelAt, backImageOf } from '@/lib/images';
+import { SITE } from '@/lib/siteConfig';
+import { ProductCard } from '@/components/ProductCard';
 
-const ThreeProductStage = dynamic(() => import('@/components/ThreeProductStage'), {
-  ssr: false,
-  loading: () => (
-    <div className="relative aspect-[4/5] rounded-3xl overflow-hidden glass-panel border border-hotbee-500/30 flex flex-col items-center justify-center p-6 text-center space-y-3">
-      <div className="w-10 h-10 border-2 border-hotbee-500 border-t-transparent rounded-full animate-spin" />
-      <span className="text-xs font-bold text-hotbee-500 tracking-wider uppercase">Loading 3D Studio Model...</span>
-    </div>
-  ),
-});
+const SIZE_CHART = [
+  ['S', '40"', '27.5"', '20"'],
+  ['M', '42"', '28.5"', '21"'],
+  ['L', '44"', '29.5"', '22"'],
+  ['XL', '46"', '30.5"', '23"'],
+  ['XXL', '48"', '31.5"', '24"'],
+];
+
+function Img({ src, alt, priority = false, sizes }: { src: string; alt: string; priority?: boolean; sizes: string }) {
+  return (
+    <Image src={src} alt={alt} fill priority={priority} sizes={sizes} unoptimized={src.startsWith('data:')} className="object-cover" />
+  );
+}
 
 export default function ProductDetailClient({ productId }: { productId: string }) {
   const router = useRouter();
-  const { products, reviews, addToCart, toggleWishlist, isInWishlist, addReview } = useStore();
+  const { products, productsLoading, reviews, addToCart, toggleWishlist, isInWishlist, addReview } = useStore();
 
-  const product = products.find((p) => p.id === productId) || products[0];
-  const isWished = isInWishlist(product.id);
+  const product = products.find((p) => p.id === productId);
 
-  const [viewMode, setViewMode] = useState<'photos' | '3d'>('3d');
-  const [selectedImage, setSelectedImage] = useState<string>(product?.images[0] || '');
-  const [selectedColor, setSelectedColor] = useState<string>(product?.colors[0]?.name || 'Default');
-  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes[0] || 'M');
-  const [quantity, setQuantity] = useState<number>(1);
-  const [showSizeGuide, setShowSizeGuide] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'specs' | 'shipping' | 'reviews'>('specs');
+  const [active, setActive] = useState(0);
+  const [color, setColor] = useState('');
+  const [size, setSize] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [sizeGuide, setSizeGuide] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [review, setReview] = useState({ author: '', rating: 5, title: '', comment: '' });
+  const [reviewSent, setReviewSent] = useState(false);
 
-  // Immediately synchronize when a new product is loaded
-  React.useEffect(() => {
-    if (product) {
-      setSelectedImage(product.images[0] || '');
-      setSelectedColor(product.colors[0]?.name || 'Default');
-      setSelectedSize(product.sizes[0] || 'M');
-      setQuantity(1);
+  useEffect(() => {
+    if (!product) return;
+    setActive(0);
+    setColor(product.colors[0]?.name || 'Standard');
+    setSize(product.sizes.includes('M') ? 'M' : product.sizes[0] || 'Standard');
+    setQuantity(1);
+  }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const backIndex = useMemo(() => {
+    if (!product) return -1;
+    const back = backImageOf(product);
+    return back ? product.images.indexOf(back) : -1;
+  }, [product]);
+
+  const related = useMemo(
+    () => (product ? products.filter((p) => p.inStock && p.id !== product.id && p.category === product.category).slice(0, 4) : []),
+    [products, product]
+  );
+
+  if (!product) {
+    if (productsLoading) {
+      return (
+        <div className="container-x grid gap-10 py-10 lg:grid-cols-2">
+          <div className="skeleton aspect-[4/5] rounded-3xl" />
+          <div className="space-y-4 pt-4">
+            <div className="skeleton h-4 w-1/4" />
+            <div className="skeleton h-10 w-3/4" />
+            <div className="skeleton h-8 w-1/3" />
+            <div className="skeleton h-40 w-full" />
+          </div>
+        </div>
+      );
     }
-  }, [productId, product]);
+    return (
+      <div className="container-x py-24 text-center">
+        <h1 className="font-display text-3xl font-extrabold">This piece isn’t available</h1>
+        <p className="mt-2 text-ink-muted">It may have sold out or been removed.</p>
+        <Link href="/products" className="btn btn-primary mt-6">
+          Browse the collection <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+    );
+  }
 
-  // Review Form state
-  const [newReview, setNewReview] = useState({ author: '', rating: 5, title: '', comment: '' });
-  const [reviewSubmitted, setReviewSubmitted] = useState(false);
-
+  const isWished = isInWishlist(product.id);
   const productReviews = reviews.filter((r) => r.productId === product.id);
+  const hasBack = backIndex > 0;
+  const showFlip = hasBack && (active === 0 || active === backIndex);
+  const isFlipped = showFlip && active === backIndex;
+  const isApparel = product.sizes.length > 1;
+  const sizesLabel = isApparel ? size : product.sizes[0];
+
+  const handleAdd = () => {
+    addToCart(product, color, size, quantity);
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1800);
+  };
 
   const handleBuyNow = () => {
-    addToCart(product, selectedColor, selectedSize, quantity);
+    addToCart(product, color, size, quantity);
     router.push('/checkout');
   };
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const submitReview = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReview.author || !newReview.comment) return;
+    if (!review.author || !review.comment) return;
     addReview({
       productId: product.id,
-      author: newReview.author,
-      rating: newReview.rating,
-      title: newReview.title || 'Great product!',
-      comment: newReview.comment,
-      verifiedPurchase: true
+      author: review.author,
+      rating: review.rating,
+      title: review.title || 'Loved it',
+      comment: review.comment,
+      verifiedPurchase: false,
     });
-    setReviewSubmitted(true);
-    setNewReview({ author: '', rating: 5, title: '', comment: '' });
+    setReviewSent(true);
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-16">
-      
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-xs text-gray-400">
-        <Link href="/" className="hover:text-hotbee-500">Home</Link>
-        <span>/</span>
-        <Link href="/products" className="hover:text-hotbee-500">Catalog</Link>
-        <span>/</span>
-        <span className="text-gray-200 font-semibold">{product.title}</span>
-      </nav>
+    <div className="pb-28 lg:pb-0">
+      <div className="container-x py-6 lg:py-10">
+        <nav className="mb-6 text-xs text-ink-muted" aria-label="Breadcrumb">
+          <Link href="/" className="hover:text-ink">Home</Link>
+          <span className="mx-1.5">/</span>
+          <Link href={`/products?category=${encodeURIComponent(product.category)}`} className="hover:text-ink">
+            {product.category}
+          </Link>
+          <span className="mx-1.5">/</span>
+          <span className="text-ink">{product.title}</span>
+        </nav>
 
-      {/* Main Product Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-        
-        {/* Left: 3D Hologram / Image Gallery */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Mode Switcher Pills */}
-          <div className="flex items-center gap-2 bg-hotbee-darker/80 p-1.5 rounded-2xl border border-hotbee-500/20 w-fit">
-            <button
-              onClick={() => setViewMode('3d')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-                viewMode === '3d'
-                  ? 'bg-hotbee-500 text-black shadow-glow-gold'
-                  : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>3D Live Model ⚡</span>
-            </button>
-            <button
-              onClick={() => setViewMode('photos')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-                viewMode === 'photos'
-                  ? 'bg-hotbee-500 text-black shadow-glow-gold'
-                  : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>Photo Gallery</span>
-            </button>
+        <div className="grid gap-8 lg:grid-cols-12 lg:gap-14">
+          {/* Gallery */}
+          <div className="lg:col-span-7">
+            <div className="flex flex-col-reverse gap-3 sm:flex-row">
+              {product.images.length > 1 && (
+                <div className="no-scrollbar flex gap-2 overflow-x-auto sm:w-20 sm:flex-col sm:overflow-visible">
+                  {product.images.map((img, i) => {
+                    const label = imageLabelAt(product, i);
+                    const selected = i === active;
+                    return (
+                      <button
+                        key={`${img}-${i}`}
+                        onClick={() => setActive(i)}
+                        aria-label={`Show ${label}`}
+                        aria-pressed={selected}
+                        className={`group relative aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-xl bg-sand transition-all sm:w-full ${
+                          selected ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : 'opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        <Img src={img} alt="" sizes="80px" />
+                        <span className="absolute inset-x-1 bottom-1 truncate rounded-md bg-white/90 px-1 py-0.5 text-center text-[9px] font-semibold">
+                          {label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="relative flex-1">
+                <div className="flip-scene relative aspect-[4/5] w-full">
+                  {showFlip ? (
+                    <div className={`flip-card ${isFlipped ? 'is-flipped' : ''}`}>
+                      <div className="flip-face overflow-hidden rounded-3xl bg-sand">
+                        <Img src={product.images[0]} alt={`${product.title} - front`} priority sizes="(max-width: 1024px) 100vw, 55vw" />
+                      </div>
+                      <div className="flip-face flip-face-back overflow-hidden rounded-3xl bg-sand">
+                        <Img src={product.images[backIndex]} alt={`${product.title} - back`} sizes="(max-width: 1024px) 100vw, 55vw" />
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={active} className="absolute inset-0 animate-fade-in overflow-hidden rounded-3xl bg-sand">
+                      <Img
+                        src={product.images[active] || product.images[0]}
+                        alt={`${product.title} - ${imageLabelAt(product, active)}`}
+                        priority={active === 0}
+                        sizes="(max-width: 1024px) 100vw, 55vw"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {product.discountPercentage > 0 && (
+                  <span className="chip absolute left-4 top-4 bg-ember text-white">−{product.discountPercentage}%</span>
+                )}
+
+                {hasBack && (
+                  <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/95 p-1 shadow-lift backdrop-blur">
+                    {[
+                      { label: 'Front', index: 0 },
+                      { label: 'Back', index: backIndex },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        onClick={() => setActive(opt.index)}
+                        aria-pressed={active === opt.index}
+                        className={`h-9 rounded-full px-5 text-xs font-semibold transition-colors ${
+                          active === opt.index ? 'bg-ink text-white' : 'text-ink hover:bg-sand'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    <span className="hidden items-center gap-1 pl-2 pr-3 text-[11px] text-ink-muted sm:flex">
+                      <Repeat2 className="h-3.5 w-3.5" /> Flip
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          {viewMode === '3d' ? (
-            <div className="space-y-3">
-              <ThreeProductStage
-                imageUrl={selectedImage || product.images[0]}
-                secondaryImageUrl={product.images[1] || product.images[0]}
-                title={product.title}
-                price={product.price}
-                category={product.category}
-              />
-              <div className="flex flex-wrap items-center justify-between text-xs text-gray-400 px-2 gap-2">
-                <span className="flex items-center gap-1.5 text-hotbee-500 font-semibold">
-                  <Zap className="w-3.5 h-3.5" /> 360° Real-Time Physical Lighting
-                </span>
-                <span>Subdivided 240 GSM Fabric Mesh</span>
-              </div>
-            </div>
-          ) : (
-            <div className="relative aspect-[4/5] rounded-3xl overflow-hidden glass-panel border border-hotbee-500/20 shadow-glow-gold-lg">
-              <Image
-                src={selectedImage || product.images[0]}
-                alt={product.title}
-                fill
-                unoptimized={(selectedImage || product.images[0]).startsWith('data:')}
-                className="object-cover object-center"
-                priority
-              />
-              {product.discountPercentage > 0 && (
-                <span className="absolute top-4 left-4 bg-gradient-to-r from-amber-500 to-yellow-500 text-black font-extrabold text-xs px-3 py-1 rounded-full shadow-lg">
-                  {product.discountPercentage}% OFF
-                </span>
+          {/* Buy panel */}
+          <div className="lg:col-span-5">
+            <div className="lg:sticky lg:top-24">
+              <p className="eyebrow">{product.collection}</p>
+              <h1 className="mt-2 font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{product.title}</h1>
+
+              {product.reviewsCount > 0 && (
+                <div className="mt-3 flex items-center gap-2 text-sm">
+                  <span className="flex text-honey">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className={`h-4 w-4 ${i < Math.round(product.rating) ? 'fill-honey' : 'text-line-strong'}`} />
+                    ))}
+                  </span>
+                  <span className="font-semibold">{product.rating}</span>
+                  <span className="text-ink-muted">({product.reviewsCount} reviews)</span>
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Thumbnails - Visible in BOTH 3D & Photo modes */}
-          {product.images.length > 1 && (
-            <div className="space-y-2 pt-2">
-              <div className="flex items-center justify-between text-xs text-gray-400">
-                <span className="font-bold text-gray-200 flex items-center gap-1.5">
-                  <Camera className="w-3.5 h-3.5 text-hotbee-500" />
-                  Available Angles ({product.images.length} views)
-                </span>
-                <span className="text-[11px] text-hotbee-400 font-semibold">
-                  Front, Back &amp; Sides
-                </span>
+              <div className="mt-5 flex flex-wrap items-baseline gap-3">
+                <span className="font-display text-3xl font-extrabold">₹{product.price.toLocaleString('en-IN')}</span>
+                {product.originalPrice > product.price && (
+                  <>
+                    <span className="text-lg text-ink-faint line-through">₹{product.originalPrice.toLocaleString('en-IN')}</span>
+                    <span className="chip bg-ember-soft text-ember">
+                      Save ₹{(product.originalPrice - product.price).toLocaleString('en-IN')}
+                    </span>
+                  </>
+                )}
               </div>
+              <p className="mt-1 text-xs text-ink-muted">Inclusive of all taxes</p>
 
-              <div className="flex gap-3 overflow-x-auto pb-2">
-                {product.images.map((img, i) => {
-                  const isSelected = (selectedImage || product.images[0]) === img;
-                  const label = i === 0 ? 'Front View' : i === 1 ? 'Back View' : i === 2 ? 'Side View' : `Angle ${i + 1}`;
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        setSelectedImage(img);
-                        if (viewMode === '3d') {
-                          setViewMode('photos');
-                        }
-                      }}
-                      className={`relative w-20 sm:w-24 aspect-[4/5] rounded-2xl overflow-hidden glass-panel border transition-all shrink-0 group ${
-                        isSelected
-                          ? 'border-hotbee-500 ring-2 ring-hotbee-500/50 shadow-glow-gold scale-[1.02]'
-                          : 'border-white/10 opacity-70 hover:opacity-100 hover:border-hotbee-500/30'
-                      }`}
-                    >
-                      <Image
-                        src={img}
-                        alt={`${product.title} - ${label}`}
-                        fill
-                        unoptimized={img.startsWith('data:')}
-                        className="object-cover"
-                      />
-                      <span className="absolute bottom-1 inset-x-1 text-center bg-black/85 backdrop-blur-xs text-[9px] font-extrabold uppercase px-1 py-0.5 rounded text-white group-hover:text-hotbee-400 transition-colors">
-                        {label}
-                      </span>
+              <div className="divider my-6" />
+
+              {/* Colour */}
+              {product.colors.length > 0 && (
+                <div>
+                  <p className="text-sm">
+                    <span className="font-semibold">Colour:</span> <span className="text-ink-muted">{color}</span>
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2.5">
+                    {product.colors.map((c) => (
+                      <button
+                        key={c.name}
+                        onClick={() => setColor(c.name)}
+                        aria-label={c.name}
+                        aria-pressed={color === c.name}
+                        title={c.name}
+                        className={`h-10 w-10 rounded-full p-[3px] transition-all ${
+                          color === c.name ? 'ring-2 ring-ink' : 'ring-1 ring-line hover:ring-ink-faint'
+                        }`}
+                      >
+                        <span className="block h-full w-full rounded-full border border-black/10" style={{ backgroundColor: c.hex }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Size */}
+              {isApparel && (
+                <div className="mt-6">
+                  <div className="flex items-center justify-between text-sm">
+                    <p>
+                      <span className="font-semibold">Size:</span> <span className="text-ink-muted">{size}</span>
+                    </p>
+                    <button onClick={() => setSizeGuide(true)} className="flex items-center gap-1.5 font-medium underline-offset-4 hover:underline">
+                      <Ruler className="h-4 w-4" /> Size guide
                     </button>
-                  );
-                })}
+                  </div>
+                  <div className="mt-3 grid grid-cols-5 gap-2">
+                    {product.sizes.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => setSize(s)}
+                        aria-pressed={size === s}
+                        className={`h-12 rounded-xl border text-sm font-semibold transition-all ${
+                          size === s ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-ink-muted">Oversized fit. Take your usual size for a relaxed drop-shoulder look.</p>
+                </div>
+              )}
+
+              {/* Quantity + actions */}
+              <div className="mt-6 flex gap-3">
+                <div className="flex h-12 items-center rounded-full border border-line bg-white">
+                  <button
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="flex h-12 w-11 items-center justify-center rounded-full hover:bg-sand"
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span className="w-6 text-center font-semibold tabular-nums">{quantity}</span>
+                  <button
+                    onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                    className="flex h-12 w-11 items-center justify-center rounded-full hover:bg-sand"
+                    aria-label="Increase quantity"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+                <button onClick={handleAdd} className="btn btn-primary btn-lg flex-1">
+                  {added ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+                  {added ? 'Added to bag' : 'Add to bag'}
+                </button>
+                <button
+                  onClick={() => toggleWishlist(product.id)}
+                  aria-pressed={isWished}
+                  aria-label={isWished ? 'Remove from wishlist' : 'Save to wishlist'}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-line bg-white transition-colors hover:border-ink"
+                >
+                  <Heart className={`h-5 w-5 ${isWished ? 'fill-ember text-ember' : ''}`} />
+                </button>
               </div>
-            </div>
-          )}
-        </div>
+              <button onClick={handleBuyNow} className="btn btn-honey btn-lg mt-3 w-full">
+                Buy it now <ArrowRight className="h-4 w-4" />
+              </button>
 
-        {/* Right: Product Info & Purchase Form */}
-        <div className="lg:col-span-5 space-y-6">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-hotbee-500">
-              {product.category} • {product.collection}
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-              {product.title}
-            </h1>
+              {/* Trust */}
+              <ul className="mt-6 grid grid-cols-2 gap-3 text-xs">
+                {[
+                  { icon: Truck, text: `Free shipping over ₹${SITE.freeShippingThreshold}` },
+                  { icon: RefreshCw, text: '7-day size & defect replacement' },
+                  { icon: Banknote, text: 'Cash on delivery available' },
+                  { icon: ShieldCheck, text: 'Secure UPI & card payments' },
+                ].map(({ icon: Icon, text }) => (
+                  <li key={text} className="flex items-center gap-2.5 rounded-xl bg-white p-3 ring-1 ring-line">
+                    <Icon className="h-4 w-4 shrink-0 text-honey-deep" />
+                    <span className="leading-snug">{text}</span>
+                  </li>
+                ))}
+              </ul>
 
-            {/* Rating Stars */}
-            <div className="flex items-center gap-2 mt-2">
-              <div className="flex items-center gap-1 text-amber-400">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    className={`w-4 h-4 ${
-                      i < Math.floor(product.rating)
-                        ? 'fill-amber-400 text-amber-400'
-                        : 'text-gray-600'
-                    }`}
-                  />
+              {/* Details */}
+              <div className="mt-6 divide-y divide-line border-y border-line">
+                {[
+                  { title: 'Description', body: <p>{product.description}</p>, open: true },
+                  {
+                    title: 'Fabric & care',
+                    body: (
+                      <ul className="list-disc space-y-1 pl-4">
+                        <li>{product.material}</li>
+                        <li>{product.printType}</li>
+                        <li>Machine wash cold, inside out. Don’t iron directly on the print.</li>
+                        <li>Hang dry in shade to keep the print sharp.</li>
+                      </ul>
+                    ),
+                  },
+                  {
+                    title: 'Shipping & returns',
+                    body: (
+                      <p>
+                        Printed after you order and dispatched within 24–48 hours. Delivery usually takes 3–5 days. Wrong
+                        size or a print defect? Tell us within 7 days for a free replacement.{' '}
+                        <Link href="/policies#refund" className="font-semibold underline">Read the policy</Link>.
+                      </p>
+                    ),
+                  },
+                ].map((s) => (
+                  <details key={s.title} open={s.open} className="group py-4">
+                    <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold">
+                      {s.title}
+                      <Plus className="h-4 w-4 transition-transform group-open:rotate-45" />
+                    </summary>
+                    <div className="pt-3 text-sm leading-relaxed text-ink-muted">{s.body}</div>
+                  </details>
                 ))}
               </div>
-              <span className="text-xs font-bold text-white">{product.rating}</span>
-              <span className="text-xs text-gray-400">({product.reviewsCount} verified reviews)</span>
             </div>
           </div>
-
-          {/* Price Box */}
-          <div className="glass-panel p-4 rounded-2xl border border-hotbee-500/20 flex items-baseline gap-3">
-            <span className="text-3xl font-extrabold text-gradient-gold">
-              ₹{product.price.toLocaleString('en-IN')}
-            </span>
-            {product.originalPrice > product.price && (
-              <span className="text-sm text-gray-500 line-through">
-                ₹{product.originalPrice.toLocaleString('en-IN')}
-              </span>
-            )}
-            <span className="text-xs text-amber-400 font-bold ml-auto bg-hotbee-500/10 px-2.5 py-1 rounded-full border border-hotbee-500/30">
-              In Stock & Ready for Qikink POD
-            </span>
-          </div>
-
-          {/* Color Selection */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-gray-300 flex justify-between">
-              <span>Color: <b className="text-hotbee-500">{selectedColor}</b></span>
-            </label>
-            <div className="flex gap-3">
-              {product.colors.map((col) => (
-                <button
-                  key={col.name}
-                  onClick={() => setSelectedColor(col.name)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                    selectedColor === col.name
-                      ? 'border-hotbee-500 bg-hotbee-500/20 text-white shadow-glow-gold'
-                      : 'border-hotbee-500/20 bg-hotbee-darker text-gray-400 hover:text-white'
-                  }`}
-                >
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-white/20"
-                    style={{ backgroundColor: col.hex }}
-                  />
-                  {col.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Size Selection */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center text-xs">
-              <label className="font-bold uppercase tracking-wider text-gray-300">
-                Size: <b className="text-hotbee-500">{selectedSize}</b>
-              </label>
-              <button
-                onClick={() => setShowSizeGuide(true)}
-                className="text-hotbee-500 hover:underline flex items-center gap-1 font-semibold"
-              >
-                <Ruler className="w-3.5 h-3.5" /> Size Guide
-              </button>
-            </div>
-
-            <div className="grid grid-cols-5 gap-2">
-              {product.sizes.map((size) => (
-                <button
-                  key={size}
-                  onClick={() => setSelectedSize(size)}
-                  className={`py-2.5 rounded-xl font-bold text-xs border transition-all ${
-                    selectedSize === size
-                      ? 'border-hotbee-500 bg-gradient-to-r from-amber-500 to-yellow-500 text-black shadow-glow-gold'
-                      : 'border-hotbee-500/20 bg-hotbee-darker text-gray-300 hover:border-hotbee-500/50'
-                  }`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Quantity Selector */}
-          <div className="flex items-center gap-4">
-            <label className="text-xs font-bold uppercase tracking-wider text-gray-300">
-              Quantity:
-            </label>
-            <div className="flex items-center gap-3 bg-hotbee-darker rounded-xl p-1.5 border border-hotbee-500/20">
-              <button
-                onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                className="p-1.5 text-gray-400 hover:text-white"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <span className="text-sm font-extrabold px-3">{quantity}</span>
-              <button
-                onClick={() => setQuantity(quantity + 1)}
-                className="p-1.5 text-gray-400 hover:text-white"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="space-y-3 pt-2">
-            <button
-              onClick={() => addToCart(product, selectedColor, selectedSize, quantity)}
-              className="glass-btn-primary w-full py-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-glow-gold hover:scale-[1.02] active:scale-[0.98] transition-all"
-            >
-              <ShoppingBag className="w-5 h-5 text-black" />
-              <span>Add to Cart</span>
-            </button>
-
-            <div className="grid grid-cols-12 gap-3">
-              <button
-                onClick={handleBuyNow}
-                className="col-span-9 glass-btn-secondary py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-all"
-              >
-                <span>Instant Buy Now</span>
-                <ArrowRight className="w-4 h-4 text-hotbee-500" />
-              </button>
-
-              <button
-                onClick={() => toggleWishlist(product.id)}
-                className={`col-span-3 p-3 rounded-2xl border flex items-center justify-center transition-all ${
-                  isWished
-                    ? 'border-hotbee-500 bg-hotbee-500/20 text-hotbee-500'
-                    : 'border-hotbee-500/20 bg-hotbee-darker text-gray-400 hover:text-white'
-                }`}
-                title="Save to Wishlist"
-              >
-                <Heart className={`w-5 h-5 ${isWished ? 'fill-hotbee-500' : ''}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Value Props List */}
-          <div className="border-t border-hotbee-500/15 pt-4 space-y-2 text-xs text-gray-300">
-            <div className="flex items-center gap-2">
-              <Zap className="w-4 h-4 text-hotbee-500 shrink-0" />
-              <span>Fulfillment: <b>{product.shippingInfo}</b></span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-hotbee-500 shrink-0" />
-              <span>Free Express Delivery on orders above ₹999</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <RotateCcw className="w-4 h-4 text-hotbee-500 shrink-0" />
-              <span>Easy 7-day Replacement for size changes</span>
-            </div>
-          </div>
-
         </div>
       </div>
 
-      {/* Tabs Section */}
-      <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-hotbee-500/20 space-y-6">
-        <div className="flex border-b border-hotbee-500/15 gap-8">
-          <button
-            onClick={() => setActiveTab('specs')}
-            className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors relative ${
-              activeTab === 'specs' ? 'text-hotbee-500' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Fabric & Specifications
-            {activeTab === 'specs' && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-hotbee-500" />}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('shipping')}
-            className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors relative ${
-              activeTab === 'shipping' ? 'text-hotbee-500' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Qikink Shipping & Returns
-            {activeTab === 'shipping' && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-hotbee-500" />}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('reviews')}
-            className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors relative ${
-              activeTab === 'reviews' ? 'text-hotbee-500' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Customer Reviews ({productReviews.length})
-            {activeTab === 'reviews' && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-hotbee-500" />}
-          </button>
+      {/* Reviews */}
+      <section className="container-x mt-16 grid gap-10 lg:grid-cols-12">
+        <div className="lg:col-span-4">
+          <p className="eyebrow">Reviews</p>
+          <h2 className="h-section mt-2">What people say</h2>
+          <p className="mt-3 text-sm text-ink-muted">
+            {productReviews.length === 0 ? 'No reviews yet. Bought this? Be the first to share.' : `${productReviews.length} review${productReviews.length === 1 ? '' : 's'}`}
+          </p>
         </div>
+        <div className="space-y-4 lg:col-span-8">
+          {productReviews.map((r) => (
+            <article key={r.id} className="card card-pad">
+              <div className="flex items-center justify-between">
+                <span className="flex text-honey">
+                  {[...Array(5)].map((_, i) => (
+                    <Star key={i} className={`h-4 w-4 ${i < r.rating ? 'fill-honey' : 'text-line-strong'}`} />
+                  ))}
+                </span>
+                <span className="text-xs text-ink-muted">{r.date}</span>
+              </div>
+              <h3 className="mt-3 font-semibold">{r.title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-ink-muted">{r.comment}</p>
+              <p className="mt-3 text-xs font-semibold">
+                {r.author}
+                {r.verifiedPurchase && <span className="ml-2 font-medium text-leaf">✓ Verified buyer</span>}
+              </p>
+            </article>
+          ))}
 
-        {activeTab === 'specs' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-gray-300 leading-relaxed">
-            <div className="space-y-2">
-              <h4 className="font-bold text-white text-sm">Material & Construction</h4>
-              <p>• <b>Material:</b> {product.material}</p>
-              <p>• <b>Print Technology:</b> {product.printType}</p>
-              <p>• <b>Fit Type:</b> Streetwear Boxy Drop-Shoulder Fit</p>
-            </div>
-            <div className="space-y-2">
-              <h4 className="font-bold text-white text-sm">Care Instructions</h4>
-              <p>• Machine wash cold inside-out with gentle cycle.</p>
-              <p>• Do not iron directly over the print graphic.</p>
-              <p>• Tumble dry low or hang dry in shade for print longevity.</p>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'shipping' && (
-          <div className="space-y-3 text-xs text-gray-300 leading-relaxed">
-            <h4 className="font-bold text-white text-sm">Automated Print-on-Demand Fulfillment</h4>
-            <p>Every HOTBEE order is custom printed upon order placement via Qikink API and dispatched within 24–48 hours directly to your door.</p>
-            <p>Track your shipment real-time using your <b>Order ID</b> on our <Link href="/track-order" className="text-hotbee-500 hover:underline">Track Order page</Link>.</p>
-          </div>
-        )}
-
-        {activeTab === 'reviews' && (
-          <div className="space-y-8">
-            <div className="space-y-4">
-              {productReviews.length === 0 ? (
-                <p className="text-xs text-gray-400">Be the first verified buyer to review this piece!</p>
-              ) : (
-                productReviews.map((rev) => (
-                  <div key={rev.id} className="glass-card p-4 rounded-2xl space-y-2 border border-hotbee-500/10">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1 text-amber-400">
-                        {[...Array(rev.rating)].map((_, i) => (
-                          <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                        ))}
-                      </div>
-                      <span className="text-[10px] text-gray-500">{rev.date}</span>
-                    </div>
-                    <h5 className="font-bold text-white text-xs">{rev.title}</h5>
-                    <p className="text-xs text-gray-300">{rev.comment}</p>
-                    <div className="flex items-center gap-2 text-[10px] text-gray-400 pt-1">
-                      <span>By <b>{rev.author}</b></span>
-                      {rev.verifiedPurchase && (
-                        <span className="text-hotbee-500 flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Verified Purchase
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="border-t border-hotbee-500/15 pt-6 space-y-4">
-              <h4 className="font-bold text-white text-sm">Write a Customer Review</h4>
-              {reviewSubmitted ? (
-                <div className="p-4 rounded-xl bg-hotbee-500/10 border border-hotbee-500/30 text-xs text-hotbee-500 font-bold">
-                  🎉 Thank you! Your review has been submitted and added.
-                </div>
-              ) : (
-                <form onSubmit={handleReviewSubmit} className="space-y-4 max-w-lg">
-                  <div className="grid grid-cols-2 gap-4">
-                    <input
-                      type="text"
-                      placeholder="Your Name *"
-                      required
-                      value={newReview.author}
-                      onChange={(e) => setNewReview({ ...newReview, author: e.target.value })}
-                      className="glass-input rounded-xl px-4 py-2.5 text-xs"
-                    />
-                    <select
-                      value={newReview.rating}
-                      onChange={(e) => setNewReview({ ...newReview, rating: Number(e.target.value) })}
-                      className="glass-input rounded-xl px-4 py-2.5 text-xs bg-hotbee-darker cursor-pointer"
-                    >
-                      <option value={5}>5 Stars (Excellent)</option>
-                      <option value={4}>4 Stars (Good)</option>
-                      <option value={3}>3 Stars (Average)</option>
-                    </select>
-                  </div>
+          <div className="card card-pad">
+            {reviewSent ? (
+              <p className="flex items-center gap-2 text-sm font-semibold text-leaf">
+                <Check className="h-4 w-4" /> Thanks! Your review has been added.
+              </p>
+            ) : (
+              <form onSubmit={submitReview} className="space-y-3">
+                <h3 className="font-semibold">Write a review</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <input
-                    type="text"
-                    placeholder="Review Headline *"
                     required
-                    value={newReview.title}
-                    onChange={(e) => setNewReview({ ...newReview, title: e.target.value })}
-                    className="glass-input rounded-xl px-4 py-2.5 text-xs w-full"
+                    placeholder="Your name"
+                    value={review.author}
+                    onChange={(e) => setReview({ ...review, author: e.target.value })}
+                    className="input"
+                    aria-label="Your name"
                   />
-                  <textarea
-                    placeholder="Write your honest review about print quality, fit, and fabric..."
-                    rows={3}
-                    required
-                    value={newReview.comment}
-                    onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
-                    className="glass-input rounded-xl px-4 py-2.5 text-xs w-full"
-                  />
-                  <button
-                    type="submit"
-                    className="glass-btn-primary px-6 py-2.5 rounded-xl text-xs font-bold"
+                  <select
+                    value={review.rating}
+                    onChange={(e) => setReview({ ...review, rating: Number(e.target.value) })}
+                    className="input"
+                    aria-label="Rating"
                   >
-                    Submit Review
-                  </button>
-                </form>
-              )}
-            </div>
+                    {[5, 4, 3, 2, 1].map((n) => (
+                      <option key={n} value={n}>
+                        {'★'.repeat(n)} {n} star{n > 1 ? 's' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  placeholder="Headline (optional)"
+                  value={review.title}
+                  onChange={(e) => setReview({ ...review, title: e.target.value })}
+                  className="input"
+                  aria-label="Review headline"
+                />
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="How’s the fit, fabric and print?"
+                  value={review.comment}
+                  onChange={(e) => setReview({ ...review, comment: e.target.value })}
+                  className="input"
+                  aria-label="Your review"
+                />
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Post review
+                </button>
+              </form>
+            )}
           </div>
-        )}
+        </div>
+      </section>
+
+      {related.length > 0 && (
+        <section className="container-x mt-20">
+          <div className="mb-6 flex items-end justify-between">
+            <h2 className="h-section">You may also like</h2>
+            <Link href={`/products?category=${encodeURIComponent(product.category)}`} className="text-sm font-semibold underline-offset-4 hover:underline">
+              See more
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-5 lg:grid-cols-4">
+            {related.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Mobile sticky buy bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 p-3 backdrop-blur-xl lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs text-ink-muted">
+              {color}
+              {sizesLabel ? ` · ${sizesLabel}` : ''}
+            </p>
+            <p className="font-display text-lg font-extrabold">₹{product.price.toLocaleString('en-IN')}</p>
+          </div>
+          <button onClick={handleAdd} className="btn btn-primary h-12 flex-1">
+            {added ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+            {added ? 'Added' : 'Add to bag'}
+          </button>
+        </div>
       </div>
 
-      {/* Size Guide Modal */}
-      {showSizeGuide && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-panel max-w-lg w-full p-6 rounded-3xl relative border border-hotbee-500/30">
-            <button
-              onClick={() => setShowSizeGuide(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <h3 className="text-base font-extrabold text-white mb-2 flex items-center gap-2">
-              <Ruler className="w-5 h-5 text-hotbee-500" /> HOTBEE Oversized Fit Size Guide
-            </h3>
-            <p className="text-xs text-gray-300 mb-4">All measurements in inches (Chest & Length).</p>
-            
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left text-gray-300 border-collapse">
-                <thead>
-                  <tr className="border-b border-hotbee-500/20 text-hotbee-500 font-bold">
-                    <th className="py-2">Size</th>
-                    <th className="py-2">Chest (Inches)</th>
-                    <th className="py-2">Length (Inches)</th>
-                    <th className="py-2">Shoulder (Inches)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hotbee-500/10">
-                  <tr><td className="py-2 font-bold text-white">S</td><td>40&quot;</td><td>27.5&quot;</td><td>20&quot;</td></tr>
-                  <tr><td className="py-2 font-bold text-white">M</td><td>42&quot;</td><td>28.5&quot;</td><td>21&quot;</td></tr>
-                  <tr><td className="py-2 font-bold text-white">L</td><td>44&quot;</td><td>29.5&quot;</td><td>22&quot;</td></tr>
-                  <tr><td className="py-2 font-bold text-white">XL</td><td>46&quot;</td><td>30.5&quot;</td><td>23&quot;</td></tr>
-                  <tr><td className="py-2 font-bold text-white">XXL</td><td>48&quot;</td><td>31.5&quot;</td><td>24&quot;</td></tr>
-                </tbody>
-              </table>
+      {/* Size guide */}
+      {sizeGuide && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Size guide">
+          <div className="absolute inset-0 animate-fade-in bg-ink/40 backdrop-blur-sm" onClick={() => setSizeGuide(false)} />
+          <div className="relative w-full max-w-lg animate-pop-in rounded-t-3xl bg-paper p-6 sm:rounded-3xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-xl font-bold">Size guide</h3>
+              <button onClick={() => setSizeGuide(false)} className="btn-icon" aria-label="Close size guide">
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              onClick={() => setShowSizeGuide(false)}
-              className="glass-btn-primary w-full py-2.5 rounded-xl text-xs font-bold mt-6"
-            >
-              Got It
+            <p className="mt-1 text-sm text-ink-muted">Oversized fit · measurements in inches</p>
+            <table className="mt-5 w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-line text-xs uppercase tracking-wider text-ink-muted">
+                  <th className="py-2 font-semibold">Size</th>
+                  <th className="py-2 font-semibold">Chest</th>
+                  <th className="py-2 font-semibold">Length</th>
+                  <th className="py-2 font-semibold">Shoulder</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {SIZE_CHART.map(([s, ...rest]) => (
+                  <tr key={s} className={s === size ? 'bg-honey-soft' : ''}>
+                    <td className="py-2.5 font-semibold">{s}</td>
+                    {rest.map((v, i) => (
+                      <td key={i} className="py-2.5">{v}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button onClick={() => setSizeGuide(false)} className="btn btn-primary mt-6 w-full">
+              Got it
             </button>
           </div>
         </div>
       )}
-
     </div>
   );
 }

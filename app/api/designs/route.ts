@@ -7,6 +7,7 @@ import {
   fetchDesigns,
   insertDesign,
   isConnectionError,
+  markDesignPublished,
 } from '@/lib/catalog-server';
 import { DESIGN_BUCKET, getSupabaseAdmin } from '@/lib/supabase-server';
 
@@ -171,6 +172,27 @@ export async function DELETE(request: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Could not delete the design.' },
+      { status: 500 }
+    );
+  }
+}
+
+/** Mark library designs as used by a product (after combining them in the Product Studio). */
+export async function PATCH(request: Request) {
+  if (!isAdminRequest()) {
+    return NextResponse.json({ error: 'Not authorised.' }, { status: 401 });
+  }
+  const body = await request.json().catch(() => null);
+  const ids: string[] = Array.isArray(body?.designIds) ? body.designIds.filter((x: unknown) => typeof x === 'string') : [];
+  const productId: string | null = typeof body?.productId === 'string' ? body.productId : null;
+  if (ids.length === 0) return NextResponse.json({ error: 'No designs given.' }, { status: 400 });
+
+  try {
+    await Promise.all(ids.map((id) => markDesignPublished(id, productId)));
+    return NextResponse.json({ updated: ids.length });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Could not update designs.' },
       { status: 500 }
     );
   }

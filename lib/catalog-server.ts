@@ -1,4 +1,4 @@
-import { Product } from './types';
+import { Order, Product } from './types';
 import { getSupabaseAdmin } from './supabase-server';
 
 /**
@@ -30,6 +30,7 @@ const rowToProduct = (row: any): Product => ({
   category: row.category,
   collection: row.collection || 'General Drop',
   images: Array.isArray(row.images) ? row.images : [],
+  imageLabels: Array.isArray(row.image_labels) && row.image_labels.length ? row.image_labels : undefined,
   colors: Array.isArray(row.colors) ? row.colors : [],
   sizes: Array.isArray(row.sizes) ? row.sizes : ['S', 'M', 'L', 'XL'],
   inStock: row.in_stock ?? true,
@@ -54,6 +55,7 @@ const productToRow = (p: Product) => ({
   category: p.category,
   collection: p.collection,
   images: p.images,
+  image_labels: p.imageLabels && p.imageLabels.length === p.images.length ? p.imageLabels : null,
   colors: p.colors,
   sizes: p.sizes,
   in_stock: p.inStock,
@@ -129,14 +131,37 @@ export const fetchProducts = async (): Promise<Product[] | null> => {
   }
 };
 
+/**
+ * Set once we learn the live database predates the `image_labels` column, so
+ * we stop sending it. Run supabase/setup.sql again to add the column.
+ */
+let imageLabelsColumnMissing = false;
+
+const isMissingImageLabelsColumn = (message: string | undefined) =>
+  (message || '').toLowerCase().includes('image_labels');
+
 export const upsertProduct = async (product: Product): Promise<Product> => {
   const db = getSupabaseAdmin();
   if (!db) throw new Error('Supabase is not configured.');
 
   try {
-    const { data, error } = await db.from('products').upsert(productToRow(product)).select().single();
+    const row: Record<string, unknown> = productToRow(product);
+    if (imageLabelsColumnMissing) delete row.image_labels;
+
+    let { data, error } = await db.from('products').upsert(row).select().single();
+
+    // Older databases have no image_labels column: save without it rather than failing.
+    if (error && isMissingImageLabelsColumn(error.message)) {
+      imageLabelsColumnMissing = true;
+      delete row.image_labels;
+      ({ data, error } = await db.from('products').upsert(row).select().single());
+    }
+
     if (error) throw new Error(error.message);
-    return rowToProduct(data);
+    const saved = rowToProduct(data);
+    // Keep the labels the admin chose even if the database could not store them.
+    if (!saved.imageLabels && product.imageLabels) saved.imageLabels = product.imageLabels;
+    return saved;
   } catch (err) {
     if (isConnectionError(err)) throw new SupabaseUnreachableError();
     throw err;
@@ -297,4 +322,84 @@ export const persistOrder = async (order: any): Promise<void> => {
   } catch (err) {
     console.error('Failed to persist order to Supabase:', err);
   }
+};
+
+const rowToOrder = (row: any): Order => ({
+  id: row.id,
+  trackingNumber: row.tracking_number || '',
+  createdAt: row.created_at,
+  customerName: row.customer_name,
+  customerEmail: row.customer_email,
+  customerPhone: row.customer_phone,
+  shippingAddress: row.shipping_address || {},
+  items: Array.isArray(row.items) ? row.items : [],
+  subtotal: Number(row.subtotal ?? 0),
+  discount: Number(row.discount ?? 0),
+  shippingFee: Number(row.shipping_fee ?? 0),
+  totalAmount: Number(row.total_amount ?? 0),
+  paymentMethod: row.payment_method || '',
+  paymentStatus: row.payment_status || 'pending',
+  razorpayPaymentId: row.razorpay_payment_id || undefined,
+  qikinkOrderId: row.qikink_order_id || undefined,
+  status: row.status || 'placed',
+  estimatedDelivery: row.estimated_delivery || '3 to 5 Days',
+  courierName: row.courier_name || undefined,
+});
+
+/** Every order, newest first - admin only. Returns null when Supabase is not configured. */
+export const fetchOrders = async (): Promise<Order[] | null> => {
+  const db = getSupabaseAdmin();
+  if (!db) return null;
+  try {
+    const { data, error } = await db.from('orders').select('*').order('created_at', { ascending: false }).limit(500);
+    if (error) {
+      if (isMissingTableError(error.message)) throw new SetupRequiredError('The orders table does not exist yet. Run supabase/setup.sql.');
+      throw new Error(error.message);
+    }
+    return (data || []).map(rowToOrder);
+  } catch (err) {
+    if (err instanceof SetupRequiredError) throw err;
+    if (isConnectionError(err)) throw new SupabaseUnreachableError();
+    throw err;
+  }
+};
+
+export const updateOrderInDb = async (
+  id: string,
+  patch: { status: Order['status']; trackingNumber?: string; courierName?: string }
+): Promise<void> => {
+  const db = getSupabaseAdmin();
+  if (!db) throw new Error('Supabase is not configured.');
+  try {
+    const { error } = await db
+      .from('orders')
+      .update({
+        status: patch.status,
+        ...(patch.trackingNumber ? { tracking_number: patch.trackingNumber } : {}),
+        ...(patch.courierName ? { courier_name: patch.courierName } : {}),
+      })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    if (isConnectionError(err)) throw new SupabaseUnreachableError();
+    throw err;
+  }
+};
+
+const lastDigits = (phone: string) => (phone || '').replace(/\D/g, '').slice(-10);
+
+/**
+ * Public order lookup for the tracking page. Needs BOTH the order ID and the
+ * phone number used at checkout, so order IDs alone can't be used to read
+ * someone else's details.
+ */
+export const findOrderForTracking = async (id: string, phone: string): Promise<Order | null> => {
+  const db = getSupabaseAdmin();
+  if (!db) return null;
+  const { data, error } = await db.from('orders').select('*').eq('id', id.trim().toUpperCase()).limit(1);
+  if (error || !data?.length) return null;
+  const order = rowToOrder(data[0]);
+  const want = lastDigits(phone);
+  if (want.length < 10 || lastDigits(order.customerPhone) !== want) return null;
+  return order;
 };

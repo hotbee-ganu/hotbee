@@ -1,55 +1,42 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
-  DollarSign, ShoppingCart, Zap, CheckCircle2,
-  ArrowUpRight, Settings, Loader2, RefreshCw,
-  Palette, TrendingUp, Package, AlertCircle,
-  ExternalLink, Activity,
+  Plus, ShoppingCart, Package, IndianRupee, Printer, RefreshCw, Loader2, ExternalLink, ArrowRight, ImagePlus, AlertTriangle, Store,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
-import { AdminSidebar } from '@/components/AdminSidebar';
 import { useAdminGuard } from '@/lib/useAdminGuard';
 import { useIntegrationStatus } from '@/lib/useIntegrationStatus';
 import { ORDER_STATUS_LABEL } from '@/lib/qikink';
-import { Order } from '@/lib/types';
+import { backImageOf, isDataUrl } from '@/lib/images';
+import { AdminShell, Notice } from '@/components/admin/AdminShell';
+import { StatusBadge } from '@/components/admin/StatusBadge';
 
-const STATUS_OPTIONS: Order['status'][] = [
-  'placed', 'qikink_submitted', 'printing',
-  'shipped', 'delivered', 'cancelled',
-];
-
-const STATUS_COLORS: Record<Order['status'], string> = {
-  placed:           'bg-blue-500/20 text-blue-300',
-  qikink_submitted: 'bg-amber-500/20 text-amber-300',
-  printing:         'bg-hotbee-500/20 text-hotbee-500',
-  shipped:          'bg-purple-500/20 text-purple-300',
-  delivered:        'bg-green-500/20 text-green-400',
-  cancelled:        'bg-red-500/20 text-red-400',
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
 export default function AdminDashboardPage() {
-  const { ready, checking } = useAdminGuard();
-  const { orders, products, updateOrderStatus } = useStore();
+  const { ready } = useAdminGuard();
+  const { orders, products, refreshOrders } = useStore();
+  useEffect(() => {
+    if (ready) void refreshOrders();
+  }, [ready, refreshOrders]);
   const { status, loading: statusLoading, allLive } = useIntegrationStatus(ready);
-
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
-  const metrics = useMemo(() => {
-    const totalRevenue = orders.reduce(
-      (sum, o) => sum + (o.paymentStatus === 'paid' ? o.totalAmount : 0), 0
-    );
-    return {
-      totalRevenue,
-      totalOrders: orders.length,
-      pendingOrders: orders.filter((o) =>
-        ['placed', 'qikink_submitted', 'printing'].includes(o.status)
-      ).length,
-      deliveredOrders: orders.filter((o) => o.status === 'delivered').length,
-    };
-  }, [orders]);
+  const m = useMemo(() => {
+    const revenue = orders.reduce((s, o) => s + (o.paymentStatus === 'paid' ? o.totalAmount : 0), 0);
+    const toProcess = orders.filter((o) => ['placed', 'qikink_submitted', 'printing'].includes(o.status)).length;
+    const live = products.filter((p) => p.inStock).length;
+    const noBack = products.filter((p) => !backImageOf(p));
+    const noSku = products.filter((p) => !p.qikink_id);
+    return { revenue, toProcess, live, noBack, noSku };
+  }, [orders, products]);
 
   const runSync = async () => {
     setSyncing(true);
@@ -58,6 +45,7 @@ export default function AdminDashboardPage() {
       const res = await fetch('/api/orders/sync', { method: 'POST' });
       const data = await res.json();
       setSyncMessage(data?.message || data?.error || 'Sync finished.');
+      await refreshOrders();
     } catch {
       setSyncMessage('Network error during sync.');
     } finally {
@@ -65,329 +53,152 @@ export default function AdminDashboardPage() {
     }
   };
 
-  if (checking || !ready) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-hotbee-dark">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 border-2 border-hotbee-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-bold text-hotbee-500 uppercase tracking-widest">
-            Verifying admin session…
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const recentOrders = orders.slice(0, 8);
+  const recent = orders.slice(0, 6);
 
   return (
-    <div className="flex flex-col md:flex-row min-h-[calc(100vh-5rem)]">
-      <AdminSidebar />
-
-      <main className="flex-1 p-4 sm:p-6 lg:p-10 space-y-6 lg:space-y-8 min-w-0">
-
-        {/* ── PAGE HEADER ───────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-widest text-hotbee-500">
-              Command Center
-            </span>
-            <h1 className="text-xl sm:text-3xl font-extrabold text-white mt-0.5">Dashboard Overview</h1>
-          </div>
-
-          <Link
-            href="/admin/settings"
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold border transition-all hover:scale-105 ${
-              statusLoading
-                ? 'bg-gray-500/10 border-gray-500/28 text-gray-400'
-                : allLive
-                  ? 'bg-green-500/10 border-green-500/28 text-green-400'
-                  : 'bg-amber-500/10 border-amber-500/28 text-amber-400 animate-pulse'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span className={`w-2 h-2 rounded-full ${statusLoading ? 'bg-gray-400' : allLive ? 'bg-green-400' : 'bg-amber-400'}`} />
-            <span>
-              {statusLoading ? 'Checking APIs…' : allLive ? 'All APIs Live' : 'Setup Needed'}
-            </span>
-            <Settings className="w-3.5 h-3.5 ml-1" />
-          </Link>
-        </div>
-
-        {/* ── STAT CARDS ──────────────────────────────────────── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {[
-            {
-              label: 'Total Revenue',
-              value: `₹${metrics.totalRevenue.toLocaleString('en-IN')}`,
-              sub: 'From verified paid orders',
-              icon: DollarSign,
-              color: 'text-hotbee-500',
-              bg: 'from-hotbee-500/10 to-amber-500/5',
-              border: 'border-hotbee-500/22',
-            },
-            {
-              label: 'Total Orders',
-              value: metrics.totalOrders.toString(),
-              sub: 'Transactions logged',
-              icon: ShoppingCart,
-              color: 'text-amber-400',
-              bg: 'from-amber-500/10 to-yellow-500/5',
-              border: 'border-amber-500/20',
-            },
-            {
-              label: 'In Print Queue',
-              value: metrics.pendingOrders.toString(),
-              sub: 'Active Qikink jobs',
-              icon: Zap,
-              color: 'text-blue-400',
-              bg: 'from-blue-500/10 to-cyan-500/5',
-              border: 'border-blue-500/20',
-            },
-            {
-              label: 'Products Live',
-              value: products.length.toString(),
-              sub: 'In the catalogue',
-              icon: Package,
-              color: 'text-green-400',
-              bg: 'from-green-500/10 to-emerald-500/5',
-              border: 'border-green-500/20',
-            },
-          ].map(({ label, value, sub, icon: Icon, color, bg, border }) => (
-            <div
-              key={label}
-              className={`glass-card card-shine p-4 sm:p-6 rounded-2xl border ${border} bg-gradient-to-br ${bg} space-y-2`}
-            >
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-gray-400">
-                  {label}
-                </span>
-                <div className={`p-2 rounded-lg bg-hotbee-darker/60 ${color}`}>
-                  <Icon className="w-4 h-4" />
-                </div>
-              </div>
-              <p className={`text-lg sm:text-2xl font-extrabold ${color}`}>{value}</p>
-              <p className="text-[10px] text-gray-500 font-light">{sub}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* ── QIKINK SYNC PANEL ───────────────────────────────── */}
-        <div className="glass-panel p-5 rounded-2xl border border-hotbee-500/25 relative overflow-hidden">
-          {/* Background glow */}
-          <div className="absolute top-0 right-0 w-40 h-40 bg-hotbee-500/6 rounded-full blur-2xl pointer-events-none" />
-
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative z-10">
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-xl bg-hotbee-500 text-black shrink-0 shadow-glow-gold-sm">
-                <Zap className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="font-extrabold text-white text-sm">Qikink Fulfilment</h2>
-                <p className="text-[11px] text-gray-400 leading-relaxed mt-0.5 max-w-md">
-                  {status.qikink.message}{' '}
-                  <span className="text-hotbee-500 font-semibold">
-                    Keep ₹2,000+ in your Qikink wallet
-                  </span>{' '}
-                  so print jobs dispatch automatically.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-2 w-full sm:w-auto">
-              <button
-                id="admin-sync-btn"
-                onClick={runSync}
-                disabled={syncing}
-                className="glass-btn-primary px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 flex-1 sm:flex-none justify-center disabled:opacity-60 disabled:cursor-not-allowed shadow-glow-gold-sm"
-              >
-                {syncing ? (
-                  <Loader2 className="w-3.5 h-3.5 text-black animate-spin" />
-                ) : (
-                  <RefreshCw className="w-3.5 h-3.5 text-black" />
-                )}
-                <span>{syncing ? 'Syncing…' : 'Sync Statuses'}</span>
-              </button>
-              <a
-                href="https://board.qikink.com"
-                target="_blank"
-                rel="noreferrer"
-                className="glass-btn-secondary px-4 py-2.5 rounded-xl text-xs font-extrabold shrink-0 flex items-center gap-1.5 justify-center"
-              >
-                Qikink <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-          {syncMessage && (
-            <p role="status" className="text-[11px] text-hotbee-500 border-t border-hotbee-500/12 pt-3 mt-3 flex items-center gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              {syncMessage}
-            </p>
-          )}
-        </div>
-
-        {/* ── QUICK ACTIONS ──────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Link
-            href="/admin/designs"
-            className="glass-card card-shine p-4 rounded-2xl border border-hotbee-500/20 flex items-center gap-3 hover:border-hotbee-500/50 transition-all group"
-          >
-            <div className="p-2.5 rounded-xl bg-hotbee-500/10 text-hotbee-500 border border-hotbee-500/25 shrink-0 group-hover:bg-hotbee-500/20 transition-colors">
-              <Palette className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="font-extrabold text-white text-xs">Upload New Designs</h2>
-              <p className="text-[11px] text-gray-400 mt-0.5">Drag & drop Qikink artwork → publish to store</p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-hotbee-500 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-          </Link>
-
-          <Link
-            href="/admin/orders"
-            className="glass-card card-shine p-4 rounded-2xl border border-amber-500/20 flex items-center gap-3 hover:border-amber-500/45 transition-all group"
-          >
-            <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/22 shrink-0 group-hover:bg-amber-500/18 transition-colors">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="font-extrabold text-white text-xs">View All Orders</h2>
-              <p className="text-[11px] text-gray-400 mt-0.5">Track fulfilment, update statuses, manage returns</p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-amber-400 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-          </Link>
-        </div>
-
-        {/* ── RECENT ORDERS ──────────────────────────────────── */}
-        <section className="glass-panel p-4 sm:p-6 rounded-3xl border border-hotbee-500/18 space-y-4">
-          <div className="flex justify-between items-center gap-3">
+    <AdminShell
+      title={`${greeting()} 👋`}
+      subtitle="Here’s what’s happening in your store."
+      actions={
+        <Link href="/" target="_blank" className="btn btn-outline btn-sm">
+          <Store className="h-3.5 w-3.5" /> View store
+        </Link>
+      }
+    >
+      {/* Quick actions */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Link href="/admin/products/new" className="group relative overflow-hidden rounded-2xl bg-ink p-6 text-white md:col-span-2">
+          <div className="honeycomb absolute inset-0" aria-hidden />
+          <div className="relative flex h-full flex-col justify-between gap-6 sm:flex-row sm:items-end">
             <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-white">Recent Orders</h2>
-              <p className="text-[10px] text-gray-500 mt-0.5">Last {recentOrders.length} transactions</p>
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-honey text-ink">
+                <Plus className="h-5 w-5" />
+              </span>
+              <h2 className="mt-4 font-display text-2xl font-extrabold">Add a new product</h2>
+              <p className="mt-1 max-w-md text-sm text-white/60">Drop the front, back and side photos, set a price, publish. About a minute.</p>
             </div>
-            <Link href="/admin/orders" className="text-xs font-extrabold text-hotbee-500 hover:text-white transition-colors flex items-center gap-1">
-              View all <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
+            <span className="btn btn-honey shrink-0 transition-transform group-hover:translate-x-1">
+              Start <ArrowRight className="h-4 w-4" />
+            </span>
           </div>
+        </Link>
+        <Link href="/admin/orders" className="card card-pad group flex flex-col justify-between transition-shadow hover:shadow-lift">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-honey-soft text-honey-deep">
+            <ShoppingCart className="h-5 w-5" />
+          </span>
+          <div className="mt-4">
+            <p className="font-display text-3xl font-extrabold">{m.toProcess}</p>
+            <p className="text-sm text-ink-muted">orders in progress</p>
+          </div>
+          <span className="mt-3 flex items-center gap-1 text-sm font-semibold">
+            Manage orders <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+          </span>
+        </Link>
+      </div>
 
-          {recentOrders.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-12 text-gray-500">
-              <ShoppingCart className="w-10 h-10 opacity-30" />
-              <p className="text-xs">No orders yet. Share your store link to start selling!</p>
-              <Link href="/" className="text-xs font-bold text-hotbee-500 hover:underline">
-                View Storefront →
-              </Link>
+      {/* Stats */}
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[
+          { label: 'Revenue (paid)', value: `₹${m.revenue.toLocaleString('en-IN')}`, icon: IndianRupee },
+          { label: 'Total orders', value: orders.length, icon: ShoppingCart },
+          { label: 'Live products', value: m.live, icon: Package },
+          { label: 'Delivered', value: orders.filter((o) => o.status === 'delivered').length, icon: Printer },
+        ].map(({ label, value, icon: Icon }) => (
+          <div key={label} className="card card-pad">
+            <div className="flex items-center justify-between text-ink-muted">
+              <span className="text-xs font-medium">{label}</span>
+              <Icon className="h-4 w-4" />
             </div>
+            <p className="mt-2 font-display text-2xl font-extrabold">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* To-dos */}
+      {(m.noBack.length > 0 || m.noSku.length > 0 || (!statusLoading && !allLive)) && (
+        <section className="card card-pad mt-4">
+          <h2 className="font-display text-lg font-bold">Needs your attention</h2>
+          <ul className="mt-3 divide-y divide-line text-sm">
+            {m.noBack.length > 0 && (
+              <li className="flex items-center gap-3 py-3">
+                <ImagePlus className="h-4 w-4 shrink-0 text-honey-deep" />
+                <span className="flex-1">{m.noBack.length} product{m.noBack.length === 1 ? ' has' : 's have'} no back photo</span>
+                <div className="hidden -space-x-2 sm:flex">
+                  {m.noBack.slice(0, 4).map((p) => (
+                    <span key={p.id} className="relative h-8 w-8 overflow-hidden rounded-full bg-sand ring-2 ring-white">
+                      <Image src={p.images[0]} alt="" fill sizes="32px" unoptimized={isDataUrl(p.images[0] || '')} className="object-cover" />
+                    </span>
+                  ))}
+                </div>
+                <Link href="/admin/products" className="btn btn-outline btn-sm">Fix</Link>
+              </li>
+            )}
+            {m.noSku.length > 0 && (
+              <li className="flex items-center gap-3 py-3">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-ember" />
+                <span className="flex-1">{m.noSku.length} product{m.noSku.length === 1 ? ' is' : 's are'} missing a Qikink SKU, so orders won’t print automatically</span>
+                <Link href="/admin/products" className="btn btn-outline btn-sm">Fix</Link>
+              </li>
+            )}
+            {!statusLoading && !allLive && (
+              <li className="flex items-center gap-3 py-3">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-honey-deep" />
+                <span className="flex-1">Some connections are in test mode or offline (Supabase, Qikink or Razorpay)</span>
+                <Link href="/admin/settings" className="btn btn-outline btn-sm">Check</Link>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        {/* Recent orders */}
+        <section className="card lg:col-span-2">
+          <div className="flex items-center justify-between p-5 pb-3">
+            <h2 className="font-display text-lg font-bold">Recent orders</h2>
+            <Link href="/admin/orders" className="text-sm font-semibold hover:underline">View all</Link>
+          </div>
+          {recent.length === 0 ? (
+            <p className="px-5 pb-8 pt-4 text-center text-sm text-ink-muted">No orders yet. Share your store link to get the first one!</p>
           ) : (
-            <>
-              {/* Mobile cards */}
-              <div className="space-y-3 lg:hidden">
-                {recentOrders.map((o) => (
-                  <article
-                    key={o.id}
-                    className="p-3.5 rounded-2xl bg-hotbee-darker/60 border border-hotbee-500/12 space-y-3"
-                  >
-                    <div className="flex justify-between items-start gap-2">
-                      <div className="min-w-0">
-                        <p className="font-extrabold text-white text-xs">{o.id}</p>
-                        <p className="text-[11px] text-gray-300 truncate">{o.customerName}</p>
-                        <p className="text-[10px] text-gray-500">{o.customerPhone}</p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-extrabold text-white text-sm">
-                          ₹{o.totalAmount.toLocaleString('en-IN')}
-                        </p>
-                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold mt-1 ${
-                          o.paymentStatus === 'paid'
-                            ? 'bg-green-500/20 text-green-400'
-                            : 'bg-amber-500/20 text-amber-400'
-                        }`}>
-                          {o.paymentStatus.toUpperCase()}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${STATUS_COLORS[o.status]}`}>
-                        {ORDER_STATUS_LABEL[o.status]}
-                      </span>
-                      <label className="flex-1">
-                        <span className="sr-only">Status for order {o.id}</span>
-                        <select
-                          value={o.status}
-                          onChange={(e) => updateOrderStatus(o.id, e.target.value as Order['status'])}
-                          className="w-full bg-hotbee-darker text-[11px] text-white border border-hotbee-500/25 rounded-lg px-2 py-2 cursor-pointer"
-                        >
-                          {STATUS_OPTIONS.map((s) => (
-                            <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  </article>
-                ))}
-              </div>
-
-              {/* Desktop table */}
-              <div className="hidden lg:block overflow-x-auto">
-                <table className="w-full text-xs text-left text-gray-300">
-                  <thead className="text-[11px] font-extrabold uppercase text-hotbee-500 border-b border-hotbee-500/18">
-                    <tr>
-                      {['Order ID', 'Customer', 'Items', 'Total', 'Payment', 'Fulfilment', 'Update Status'].map((h) => (
-                        <th key={h} scope="col" className="py-3.5 px-3 whitespace-nowrap">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hotbee-500/8">
-                    {recentOrders.map((o) => (
-                      <tr key={o.id} className="hover:bg-hotbee-500/4 transition-colors">
-                        <td className="py-3.5 px-3 font-extrabold text-white">{o.id}</td>
-                        <td className="py-3.5 px-3">
-                          <div className="font-semibold text-white">{o.customerName}</div>
-                          <div className="text-[10px] text-gray-500">{o.customerPhone}</div>
-                        </td>
-                        <td className="py-3.5 px-3 text-gray-300">{o.items.length}</td>
-                        <td className="py-3.5 px-3 font-extrabold text-white">
-                          ₹{o.totalAmount.toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
-                            o.paymentStatus === 'paid'
-                              ? 'bg-green-500/20 text-green-400'
-                              : 'bg-amber-500/20 text-amber-400'
-                          }`}>
-                            {o.paymentStatus.toUpperCase()}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${STATUS_COLORS[o.status]}`}>
-                            {ORDER_STATUS_LABEL[o.status]}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <label>
-                            <span className="sr-only">Status for order {o.id}</span>
-                            <select
-                              value={o.status}
-                              onChange={(e) => updateOrderStatus(o.id, e.target.value as Order['status'])}
-                              className="bg-hotbee-darker text-[10px] text-white border border-hotbee-500/25 rounded-lg px-2.5 py-1.5 cursor-pointer hover:border-hotbee-500/50 transition-colors"
-                            >
-                              {STATUS_OPTIONS.map((s) => (
-                                <option key={s} value={s}>{ORDER_STATUS_LABEL[s]}</option>
-                              ))}
-                            </select>
-                          </label>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+            <ul className="divide-y divide-line">
+              {recent.map((o) => (
+                <li key={o.id} className="flex items-center gap-3 px-5 py-3">
+                  <span className="relative h-11 w-9 shrink-0 overflow-hidden rounded-lg bg-sand">
+                    {o.items[0]?.productImage && (
+                      <Image src={o.items[0].productImage} alt="" fill sizes="36px" unoptimized={isDataUrl(o.items[0].productImage)} className="object-cover" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{o.customerName}</span>
+                    <span className="text-xs text-ink-muted">#{o.id} · {o.items.length} item{o.items.length === 1 ? '' : 's'}</span>
+                  </span>
+                  <StatusBadge status={o.status} />
+                  <span className="w-20 text-right text-sm font-semibold">₹{o.totalAmount.toLocaleString('en-IN')}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 
-      </main>
-    </div>
+        {/* Qikink */}
+        <section className="card card-pad">
+          <h2 className="font-display text-lg font-bold">Printing (Qikink)</h2>
+          <p className="mt-2 text-sm text-ink-muted">{status.qikink.message}</p>
+          <p className="mt-2 text-sm text-ink-muted">Keep ₹2,000+ in your Qikink wallet so orders print without delay.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button onClick={runSync} disabled={syncing} className="btn btn-primary btn-sm">
+              {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              {syncing ? 'Syncing…' : 'Sync order statuses'}
+            </button>
+            <a href="https://board.qikink.com" target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
+              Qikink <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+          {syncMessage && <div className="mt-3"><Notice tone="info">{syncMessage}</Notice></div>}
+          <p className="mt-4 text-xs text-ink-muted">Statuses: {Object.values(ORDER_STATUS_LABEL).join(' → ')}</p>
+        </section>
+      </div>
+    </AdminShell>
   );
 }
