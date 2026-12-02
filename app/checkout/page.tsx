@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldCheck, Lock, ShoppingBag, AlertCircle, Loader2, Smartphone, Banknote, Check } from 'lucide-react';
-import { useStore } from '@/lib/store';
+import { useStore, PlaceOrderResult } from '@/lib/store';
 import { triggerRazorpayPayment } from '@/lib/razorpay';
 
 const STATES = [
@@ -37,6 +37,8 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const itemCount = cart.reduce((a, b) => a + b.quantity, 0);
 
   const set = (key: keyof typeof address) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setAddress((a) => ({ ...a, [key]: e.target.value }));
@@ -89,35 +91,45 @@ export default function CheckoutPage() {
       status: 'placed' as const,
     };
 
+    const finish = (result: PlaceOrderResult, paidWith?: string) => {
+      if (result.ok) {
+        router.push(`/order-confirmation/${result.order.id}`);
+        return;
+      }
+      setIsProcessing(false);
+      setErrorMsg(
+        paidWith
+          ? `${result.error} Your payment reference is ${paidWith}. Please WhatsApp us this reference and we will sort it out right away.`
+          : result.error
+      );
+    };
+
     if (paymentMethod === 'razorpay') {
       await triggerRazorpayPayment(
         {
-          amount: finalTotal,
-          receipt: `hb-${Date.now()}`,
+          items: cart.map((i) => ({
+            productId: i.product.id,
+            quantity: i.quantity,
+            selectedSize: i.selectedSize,
+            selectedColor: i.selectedColor,
+          })),
+          couponCode: appliedCoupon?.code,
           customerName: address.fullName,
           customerEmail: address.email,
           customerPhone: address.phone,
-          description: `HOTBEE order (${orderItems.length} items)`,
+          description: `HOTBEE order (${itemCount} item${itemCount === 1 ? '' : 's'})`,
         },
         async (payment) => {
-          // The server re-checks the signature before any print job is created.
+          // The server re-checks the signature and the amount before anything is printed.
           const result = await placeOrder(
-            {
-              ...baseDraft,
-              paymentMethod: payment.simulated
-                ? `Razorpay Demo Mode (ID: ${payment.paymentId})`
-                : `Razorpay UPI / Cards (ID: ${payment.paymentId})`,
-              paymentStatus: 'paid',
-              razorpayPaymentId: payment.paymentId,
-            },
+            { ...baseDraft, paymentMethod: 'Online', paymentStatus: 'paid', razorpayPaymentId: payment.paymentId },
             {
               razorpayOrderId: payment.razorpayOrderId,
               razorpayPaymentId: payment.paymentId,
               razorpaySignature: payment.signature,
             }
           );
-          setIsProcessing(false);
-          router.push(`/order-confirmation/${result.order.id}`);
+          finish(result, payment.paymentId);
         },
         (error) => {
           setIsProcessing(false);
@@ -126,12 +138,9 @@ export default function CheckoutPage() {
       );
     } else {
       const result = await placeOrder({ ...baseDraft, paymentMethod: 'Cash on Delivery', paymentStatus: 'pending' });
-      setIsProcessing(false);
-      router.push(`/order-confirmation/${result.order.id}`);
+      finish(result);
     }
   };
-
-  const itemCount = cart.reduce((a, b) => a + b.quantity, 0);
 
   return (
     <div className="container-x py-10 lg:py-14">

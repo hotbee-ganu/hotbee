@@ -2,13 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import {
-  Star, Heart, ShoppingBag, Truck, RefreshCw, ShieldCheck, Plus, Minus, Ruler, X, ArrowRight, Repeat2, Check, Banknote,
+  Star, Heart, ShoppingBag, Truck, RefreshCw, ShieldCheck, Plus, Minus, Ruler, X, ArrowRight, Check, Banknote,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
-import { imageLabelAt, backImageOf } from '@/lib/images';
+import { ProductGallery } from '@/components/ProductGallery';
 import { SITE } from '@/lib/siteConfig';
 import { ProductCard } from '@/components/ProductCard';
 
@@ -20,47 +19,33 @@ const SIZE_CHART = [
   ['XXL', '48"', '31.5"', '24"'],
 ];
 
-function Img({ src, alt, priority = false, sizes }: { src: string; alt: string; priority?: boolean; sizes: string }) {
-  return (
-    <Image src={src} alt={alt} fill priority={priority} sizes={sizes} unoptimized={src.startsWith('data:')} className="object-cover" />
-  );
-}
 
 export default function ProductDetailClient({ productId }: { productId: string }) {
   const router = useRouter();
-  const { products, productsLoading, reviews, addToCart, toggleWishlist, isInWishlist, addReview } = useStore();
+  const { products, productsLoading, reviews, addToCart, toggleWishlist, isInWishlist } = useStore();
 
   const product = products.find((p) => p.id === productId);
 
-  const [active, setActive] = useState(0);
   const [color, setColor] = useState('');
   const [size, setSize] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [sizeGuide, setSizeGuide] = useState(false);
   const [added, setAdded] = useState(false);
-  const [review, setReview] = useState({ author: '', rating: 5, title: '', comment: '' });
-  const [reviewSent, setReviewSent] = useState(false);
 
   useEffect(() => {
     if (!product) return;
-    setActive(0);
     setColor(product.colors[0]?.name || 'Standard');
     setSize(product.sizes.includes('M') ? 'M' : product.sizes[0] || 'Standard');
     setQuantity(1);
   }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const backIndex = useMemo(() => {
-    if (!product) return -1;
-    const back = backImageOf(product);
-    return back ? product.images.indexOf(back) : -1;
-  }, [product]);
 
   const related = useMemo(
     () => (product ? products.filter((p) => p.inStock && p.id !== product.id && p.category === product.category).slice(0, 4) : []),
     [products, product]
   );
 
-  if (!product) {
+  if (!product || !product.inStock) {
     if (productsLoading) {
       return (
         <div className="container-x grid gap-10 py-10 lg:grid-cols-2">
@@ -87,9 +72,6 @@ export default function ProductDetailClient({ productId }: { productId: string }
 
   const isWished = isInWishlist(product.id);
   const productReviews = reviews.filter((r) => r.productId === product.id);
-  const hasBack = backIndex > 0;
-  const showFlip = hasBack && (active === 0 || active === backIndex);
-  const isFlipped = showFlip && active === backIndex;
   const isApparel = product.sizes.length > 1;
   const sizesLabel = isApparel ? size : product.sizes[0];
 
@@ -104,19 +86,6 @@ export default function ProductDetailClient({ productId }: { productId: string }
     router.push('/checkout');
   };
 
-  const submitReview = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!review.author || !review.comment) return;
-    addReview({
-      productId: product.id,
-      author: review.author,
-      rating: review.rating,
-      title: review.title || 'Loved it',
-      comment: review.comment,
-      verifiedPurchase: false,
-    });
-    setReviewSent(true);
-  };
 
   return (
     <div className="pb-28 lg:pb-0">
@@ -132,85 +101,9 @@ export default function ProductDetailClient({ productId }: { productId: string }
         </nav>
 
         <div className="grid gap-8 lg:grid-cols-12 lg:gap-14">
-          {/* Gallery */}
+          {/* Gallery: swipe through every angle, tap for full screen */}
           <div className="lg:col-span-7">
-            <div className="flex flex-col-reverse gap-3 sm:flex-row">
-              {product.images.length > 1 && (
-                <div className="no-scrollbar flex gap-2 overflow-x-auto sm:w-20 sm:flex-col sm:overflow-visible">
-                  {product.images.map((img, i) => {
-                    const label = imageLabelAt(product, i);
-                    const selected = i === active;
-                    return (
-                      <button
-                        key={`${img}-${i}`}
-                        onClick={() => setActive(i)}
-                        aria-label={`Show ${label}`}
-                        aria-pressed={selected}
-                        className={`group relative aspect-[4/5] w-16 shrink-0 overflow-hidden rounded-xl bg-sand transition-all sm:w-full ${
-                          selected ? 'ring-2 ring-ink ring-offset-2 ring-offset-paper' : 'opacity-70 hover:opacity-100'
-                        }`}
-                      >
-                        <Img src={img} alt="" sizes="80px" />
-                        <span className="absolute inset-x-1 bottom-1 truncate rounded-md bg-white/90 px-1 py-0.5 text-center text-[9px] font-semibold">
-                          {label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="relative flex-1">
-                <div className="flip-scene relative aspect-[4/5] w-full">
-                  {showFlip ? (
-                    <div className={`flip-card ${isFlipped ? 'is-flipped' : ''}`}>
-                      <div className="flip-face overflow-hidden rounded-3xl bg-sand">
-                        <Img src={product.images[0]} alt={`${product.title} - front`} priority sizes="(max-width: 1024px) 100vw, 55vw" />
-                      </div>
-                      <div className="flip-face flip-face-back overflow-hidden rounded-3xl bg-sand">
-                        <Img src={product.images[backIndex]} alt={`${product.title} - back`} sizes="(max-width: 1024px) 100vw, 55vw" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div key={active} className="absolute inset-0 animate-fade-in overflow-hidden rounded-3xl bg-sand">
-                      <Img
-                        src={product.images[active] || product.images[0]}
-                        alt={`${product.title} - ${imageLabelAt(product, active)}`}
-                        priority={active === 0}
-                        sizes="(max-width: 1024px) 100vw, 55vw"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {product.discountPercentage > 0 && (
-                  <span className="chip absolute left-4 top-4 bg-ember text-white">−{product.discountPercentage}%</span>
-                )}
-
-                {hasBack && (
-                  <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/95 p-1 shadow-lift backdrop-blur">
-                    {[
-                      { label: 'Front', index: 0 },
-                      { label: 'Back', index: backIndex },
-                    ].map((opt) => (
-                      <button
-                        key={opt.label}
-                        onClick={() => setActive(opt.index)}
-                        aria-pressed={active === opt.index}
-                        className={`h-9 rounded-full px-5 text-xs font-semibold transition-colors ${
-                          active === opt.index ? 'bg-ink text-white' : 'text-ink hover:bg-sand'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    <span className="hidden items-center gap-1 pl-2 pr-3 text-[11px] text-ink-muted sm:flex">
-                      <Repeat2 className="h-3.5 w-3.5" /> Flip
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
+            <ProductGallery product={product} />
           </div>
 
           {/* Buy panel */}
@@ -391,89 +284,35 @@ export default function ProductDetailClient({ productId }: { productId: string }
         </div>
       </div>
 
-      {/* Reviews */}
-      <section className="container-x mt-16 grid gap-10 lg:grid-cols-12">
-        <div className="lg:col-span-4">
-          <p className="eyebrow">Reviews</p>
-          <h2 className="h-section mt-2">What people say</h2>
-          <p className="mt-3 text-sm text-ink-muted">
-            {productReviews.length === 0 ? 'No reviews yet. Bought this? Be the first to share.' : `${productReviews.length} review${productReviews.length === 1 ? '' : 's'}`}
-          </p>
-        </div>
-        <div className="space-y-4 lg:col-span-8">
-          {productReviews.map((r) => (
-            <article key={r.id} className="card card-pad">
-              <div className="flex items-center justify-between">
-                <span className="flex text-honey">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className={`h-4 w-4 ${i < r.rating ? 'fill-honey' : 'text-line-strong'}`} />
-                  ))}
-                </span>
-                <span className="text-xs text-ink-muted">{r.date}</span>
-              </div>
-              <h3 className="mt-3 font-semibold">{r.title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-ink-muted">{r.comment}</p>
-              <p className="mt-3 text-xs font-semibold">
-                {r.author}
-                {r.verifiedPurchase && <span className="ml-2 font-medium text-leaf">✓ Verified buyer</span>}
-              </p>
-            </article>
-          ))}
-
-          <div className="card card-pad">
-            {reviewSent ? (
-              <p className="flex items-center gap-2 text-sm font-semibold text-leaf">
-                <Check className="h-4 w-4" /> Thanks! Your review has been added.
-              </p>
-            ) : (
-              <form onSubmit={submitReview} className="space-y-3">
-                <h3 className="font-semibold">Write a review</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <input
-                    required
-                    placeholder="Your name"
-                    value={review.author}
-                    onChange={(e) => setReview({ ...review, author: e.target.value })}
-                    className="input"
-                    aria-label="Your name"
-                  />
-                  <select
-                    value={review.rating}
-                    onChange={(e) => setReview({ ...review, rating: Number(e.target.value) })}
-                    className="input"
-                    aria-label="Rating"
-                  >
-                    {[5, 4, 3, 2, 1].map((n) => (
-                      <option key={n} value={n}>
-                        {'★'.repeat(n)} {n} star{n > 1 ? 's' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <input
-                  placeholder="Headline (optional)"
-                  value={review.title}
-                  onChange={(e) => setReview({ ...review, title: e.target.value })}
-                  className="input"
-                  aria-label="Review headline"
-                />
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="How’s the fit, fabric and print?"
-                  value={review.comment}
-                  onChange={(e) => setReview({ ...review, comment: e.target.value })}
-                  className="input"
-                  aria-label="Your review"
-                />
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Post review
-                </button>
-              </form>
-            )}
+      {/* Reviews (only shown when real reviews exist) */}
+      {productReviews.length > 0 && (
+        <section className="container-x mt-16 grid gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <p className="eyebrow">Reviews</p>
+            <h2 className="h-section mt-2">What people say</h2>
           </div>
-        </div>
-      </section>
+          <div className="space-y-4 lg:col-span-8">
+            {productReviews.map((r) => (
+              <article key={r.id} className="card card-pad">
+                <div className="flex items-center justify-between">
+                  <span className="flex text-honey">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className={`h-4 w-4 ${i < r.rating ? 'fill-honey' : 'text-line-strong'}`} />
+                    ))}
+                  </span>
+                  <span className="text-xs text-ink-muted">{r.date}</span>
+                </div>
+                <h3 className="mt-3 font-semibold">{r.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-ink-muted">{r.comment}</p>
+                <p className="mt-3 text-xs font-semibold">
+                  {r.author}
+                  {r.verifiedPurchase && <span className="ml-2 font-medium text-leaf">✓ Verified buyer</span>}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {related.length > 0 && (
         <section className="container-x mt-20">

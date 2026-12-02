@@ -44,6 +44,18 @@ export const createRazorpayOrder = async (amountInRupees: number, receipt: strin
   return { id: data.id as string, amount: data.amount as number, currency: data.currency as string };
 };
 
+/** Look up a Razorpay order to confirm how much was actually paid. */
+export const fetchRazorpayOrder = async (orderId: string) => {
+  const auth = Buffer.from(`${keyId()}:${keySecret()}`).toString('base64');
+  const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, {
+    headers: { Authorization: `Basic ${auth}` },
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.id) throw new Error(data?.error?.description || `Razorpay lookup failed (HTTP ${res.status}).`);
+  return { id: data.id as string, amount: Number(data.amount), amountPaid: Number(data.amount_paid), status: String(data.status) };
+};
+
 export const verifyRazorpaySignature = (input: {
   razorpayOrderId: string;
   razorpayPaymentId: string;

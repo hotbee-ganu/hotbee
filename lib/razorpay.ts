@@ -7,8 +7,9 @@
  */
 
 export interface RazorpayOptions {
-  amount: number; // in INR
-  receipt: string;
+  /** Cart lines - the server prices them; the browser never sets the amount. */
+  items: { productId: string; quantity: number; selectedSize: string; selectedColor: string }[];
+  couponCode?: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
@@ -19,8 +20,6 @@ export interface RazorpaySuccess {
   paymentId: string;
   razorpayOrderId?: string;
   signature?: string;
-  /** True when no live keys are configured and we ran the demo flow. */
-  simulated: boolean;
 }
 
 export const loadRazorpayScript = (): Promise<boolean> =>
@@ -47,7 +46,7 @@ export const triggerRazorpayPayment = async (
     const res = await fetch('/api/razorpay/order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: options.amount, receipt: options.receipt }),
+      body: JSON.stringify({ items: options.items, couponCode: options.couponCode }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -60,12 +59,9 @@ export const triggerRazorpayPayment = async (
     return;
   }
 
-  // Demo mode - no Razorpay keys configured yet.
+  // Never pretend a payment happened.
   if (!init.configured || !init.order || !init.keyId) {
-    await onSuccess({
-      paymentId: `pay_demo_${Math.random().toString(36).slice(2, 12)}`,
-      simulated: true,
-    });
+    onFailure('Online payment is not available right now. Please choose Cash on delivery.');
     return;
   }
 
@@ -88,17 +84,16 @@ export const triggerRazorpayPayment = async (
       email: options.customerEmail,
       contact: options.customerPhone,
     },
-    theme: { color: '#ff9d00' },
+    theme: { color: '#15130f' },
     handler: (response: any) => {
       void onSuccess({
         paymentId: response.razorpay_payment_id,
         razorpayOrderId: response.razorpay_order_id,
         signature: response.razorpay_signature,
-        simulated: false,
       });
     },
     modal: {
-      ondismiss: () => onFailure('Payment was cancelled.'),
+      ondismiss: () => onFailure('Payment was cancelled. You have not been charged.'),
     },
   });
 

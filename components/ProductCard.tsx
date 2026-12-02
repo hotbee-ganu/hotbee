@@ -1,12 +1,12 @@
 'use client';
 
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Heart, Plus, Repeat2 } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { useStore } from '@/lib/store';
-import { backImageOf } from '@/lib/images';
+import { backImageOf, imageLabelAt } from '@/lib/images';
 
 const FALLBACK_IMAGE = '/logo-256.jpg';
 const CARD_SIZES = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw';
@@ -15,12 +15,75 @@ interface ProductCardProps {
   product: Product;
   priority?: boolean;
   className?: string;
+  /** Allow swiping through photos on touch screens (off inside sideways-scrolling rows). */
+  swipePhotos?: boolean;
 }
 
-const ProductCardComponent: React.FC<ProductCardProps> = ({ product, priority = false, className = '' }) => {
+/** True on phones/tablets (no hover), where photos are swiped instead of hovered. */
+function useTouchDevice() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: none)');
+    setTouch(mq.matches);
+    const on = () => setTouch(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return touch;
+}
+
+/** Swipeable photo strip for touch screens, with dots and the current angle. */
+function SwipePhotos({ product, href, priority }: { product: Product; href: string; priority: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const images = product.images.slice(0, 6);
+
+  return (
+    <>
+      <div
+        ref={ref}
+        onScroll={() => {
+          const el = ref.current;
+          if (el?.clientWidth) setIndex(Math.round(el.scrollLeft / el.clientWidth));
+        }}
+        className="no-scrollbar absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+      >
+        {images.map((src, i) => (
+          <Link key={`${src}-${i}`} href={href} tabIndex={-1} aria-hidden="true" className="relative h-full w-full shrink-0 snap-center">
+            <Image
+              src={src}
+              alt=""
+              fill
+              sizes={CARD_SIZES}
+              priority={priority && i === 0}
+              loading={i === 0 ? undefined : 'lazy'}
+              unoptimized={src.startsWith('data:')}
+              className="object-cover"
+            />
+          </Link>
+        ))}
+      </div>
+      {images.length > 1 && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center gap-1">
+            {images.map((_, i) => (
+              <span key={i} className={`h-1.5 rounded-full transition-all ${i === index ? 'w-4 bg-ink' : 'w-1.5 bg-ink/30'}`} />
+            ))}
+          </div>
+          <span className="chip pointer-events-none absolute bottom-8 left-3 bg-white/90 text-ink shadow-soft">
+            {imageLabelAt(product, index)}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+const ProductCardComponent: React.FC<ProductCardProps> = ({ product, priority = false, className = '', swipePhotos = true }) => {
   const { addToCart, toggleWishlist, isInWishlist } = useStore();
   const isWished = isInWishlist(product.id);
 
+  const touch = useTouchDevice();
   const front = product.images[0] || FALLBACK_IMAGE;
   const back = backImageOf(product);
   const href = `/products/${product.id}`;
@@ -28,27 +91,31 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, priority = 
   return (
     <article className={`group relative flex flex-col ${className}`}>
       <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-sand">
-        <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
-          <Image
-            src={front}
-            alt=""
-            fill
-            sizes={CARD_SIZES}
-            priority={priority}
-            unoptimized={front.startsWith('data:')}
-            className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-          />
-          {back && (
+        {touch && swipePhotos && product.images.length > 1 ? (
+          <SwipePhotos product={product} href={href} priority={priority} />
+        ) : (
+          <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
             <Image
-              src={back}
+              src={front}
               alt=""
               fill
               sizes={CARD_SIZES}
-              unoptimized={back.startsWith('data:')}
-              className="img-alt object-cover"
+              priority={priority}
+              unoptimized={front.startsWith('data:')}
+              className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
             />
-          )}
-        </Link>
+            {back && (
+              <Image
+                src={back}
+                alt=""
+                fill
+                sizes={CARD_SIZES}
+                unoptimized={back.startsWith('data:')}
+                className="img-alt object-cover"
+              />
+            )}
+          </Link>
+        )}
 
         <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1.5">
           {product.discountPercentage > 0 && (
@@ -66,7 +133,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, priority = 
           <Heart className={`h-4 w-4 ${isWished ? 'fill-ember text-ember' : 'text-ink'}`} />
         </button>
 
-        {back && (
+        {back && !(touch && swipePhotos) && (
           <span className="pointer-events-none absolute bottom-3 left-3 chip bg-ink/80 text-white backdrop-blur transition-opacity duration-300 group-hover:opacity-0">
             <Repeat2 className="h-3 w-3" /> Front + Back
           </span>

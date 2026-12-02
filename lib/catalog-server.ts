@@ -298,27 +298,36 @@ export const persistOrder = async (order: any): Promise<void> => {
   const db = getSupabaseAdmin();
   if (!db) return;
 
+  const row: Record<string, unknown> = {
+    id: order.id,
+    tracking_number: order.trackingNumber || null,
+    customer_name: order.customerName,
+    customer_email: order.customerEmail || '',
+    customer_phone: order.customerPhone,
+    shipping_address: order.shippingAddress,
+    items: order.items,
+    subtotal: order.subtotal,
+    discount: order.discount,
+    shipping_fee: order.shippingFee,
+    total_amount: order.totalAmount,
+    payment_method: order.paymentMethod,
+    payment_status: order.paymentStatus,
+    razorpay_payment_id: order.razorpayPaymentId || null,
+    qikink_order_id: order.qikinkOrderId || null,
+    status: order.status,
+    estimated_delivery: order.estimatedDelivery,
+    courier_name: order.courierName || null,
+    qikink_sync_message: order.qikinkSyncMessage || null,
+  };
+
   try {
-    await db.from('orders').upsert({
-      id: order.id,
-      tracking_number: order.trackingNumber,
-      customer_name: order.customerName,
-      customer_email: order.customerEmail,
-      customer_phone: order.customerPhone,
-      shipping_address: order.shippingAddress,
-      items: order.items,
-      subtotal: order.subtotal,
-      discount: order.discount,
-      shipping_fee: order.shippingFee,
-      total_amount: order.totalAmount,
-      payment_method: order.paymentMethod,
-      payment_status: order.paymentStatus,
-      razorpay_payment_id: order.razorpayPaymentId || null,
-      qikink_order_id: order.qikinkOrderId || null,
-      status: order.status,
-      estimated_delivery: order.estimatedDelivery,
-      courier_name: order.courierName || null,
-    });
+    let { error } = await db.from('orders').insert(row);
+    // Older databases may lack the newer columns: save the order without them rather than lose it.
+    if (error && /qikink_sync_message|items|column/i.test(error.message)) {
+      delete row.qikink_sync_message;
+      ({ error } = await db.from('orders').insert(row));
+    }
+    if (error) console.error('Failed to persist order to Supabase:', error.message);
   } catch (err) {
     console.error('Failed to persist order to Supabase:', err);
   }
@@ -344,6 +353,7 @@ const rowToOrder = (row: any): Order => ({
   status: row.status || 'placed',
   estimatedDelivery: row.estimated_delivery || '3 to 5 Days',
   courierName: row.courier_name || undefined,
+  qikinkSyncMessage: row.qikink_sync_message || undefined,
 });
 
 /** Every order, newest first - admin only. Returns null when Supabase is not configured. */

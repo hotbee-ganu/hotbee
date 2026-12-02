@@ -91,14 +91,15 @@ export default function HomePage() {
 
   const latest = useMemo(() => live.slice(0, 8), [live]);
 
-  const categories = useMemo(
-    () =>
-      INITIAL_CATEGORIES.map((cat) => {
-        const inCat = live.filter((p) => p.category === cat.name);
-        return { ...cat, count: inCat.length, image: inCat[0]?.images[0] || cat.image };
-      }),
-    [live]
-  );
+  // Only show categories that actually have products, so nobody lands on an empty page.
+  const categories = useMemo(() => {
+    const all = INITIAL_CATEGORIES.map((cat) => {
+      const inCat = live.filter((p) => p.category === cat.name);
+      return { ...cat, count: inCat.length, image: inCat[0]?.images[0] || cat.image };
+    });
+    const filled = all.filter((c) => c.count > 0);
+    return filled.length ? filled : all;
+  }, [live]);
 
   return (
     <div>
@@ -137,13 +138,13 @@ export default function HomePage() {
           </Link>
         </Reveal>
 
-        <Reveal stagger className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {categories.map((cat, i) => (
+        <Reveal stagger className={`grid grid-cols-2 gap-3 sm:gap-4 ${categories.length >= 4 ? 'lg:grid-cols-4' : categories.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+          {categories.map((cat) => (
             <Link
               key={cat.id}
               href={`/products?category=${encodeURIComponent(cat.name)}`}
               className={`group relative block overflow-hidden rounded-2xl bg-sand ${
-                i === 0 ? 'aspect-[4/5] lg:row-span-1' : 'aspect-[4/5]'
+                categories.length === 1 ? 'col-span-2 aspect-[16/9]' : 'aspect-[4/5]'
               }`}
             >
               <Image
@@ -158,7 +159,7 @@ export default function HomePage() {
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4 text-white sm:p-5">
                 <div>
                   <h3 className="font-display text-lg font-bold leading-tight sm:text-xl">{cat.name}</h3>
-                  {cat.count > 0 && <p className="mt-0.5 text-xs text-white/70">{cat.count} styles</p>}
+                  {cat.count > 0 && <p className="mt-0.5 text-xs text-white/70">{cat.count} {cat.count === 1 ? 'style' : 'styles'}</p>}
                 </div>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-ink transition-transform duration-300 group-hover:rotate-45">
                   <ArrowUpRight className="h-4 w-4" />

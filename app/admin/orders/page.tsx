@@ -3,16 +3,57 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, RefreshCw, Loader2, Printer, Phone, ShoppingCart, MessageCircle } from 'lucide-react';
+import { Search, RefreshCw, Loader2, Printer, Phone, ShoppingCart, MessageCircle, Truck, Check } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { useAdminGuard } from '@/lib/useAdminGuard';
 import { ORDER_STATUS_LABEL } from '@/lib/qikink';
 import { Order } from '@/lib/types';
 import { isDataUrl } from '@/lib/images';
+import { isTestOrderName } from '@/lib/orderUtils';
 import { AdminShell, Notice } from '@/components/admin/AdminShell';
 import { STATUS_STYLE } from '@/components/admin/StatusBadge';
 
 const STATUSES: Order['status'][] = ['placed', 'qikink_submitted', 'printing', 'shipped', 'delivered', 'cancelled'];
+
+/** Inline "add courier + tracking number" control. Saving marks the order as shipped. */
+function TrackingEditor({ order, onSave }: { order: Order; onSave: (o: Order, courier: string, tracking: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [courier, setCourier] = useState(order.courierName || '');
+  const [tracking, setTracking] = useState(order.trackingNumber || '');
+  const [busy, setBusy] = useState(false);
+
+  if (!open) {
+    return order.trackingNumber ? (
+      <button onClick={() => setOpen(true)} className="flex items-center gap-1.5 text-left font-medium text-ink hover:underline">
+        <Truck className="h-3.5 w-3.5" /> {order.courierName || 'Courier'} · {order.trackingNumber}
+      </button>
+    ) : (
+      <button onClick={() => setOpen(true)} className="btn btn-outline btn-sm h-8 w-fit">
+        <Truck className="h-3.5 w-3.5" /> Add tracking
+      </button>
+    );
+  }
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!tracking.trim()) return;
+        setBusy(true);
+        await onSave(order, courier.trim(), tracking.trim());
+        setBusy(false);
+        setOpen(false);
+      }}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <input value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="Courier (e.g. Delhivery)" aria-label="Courier name" className="input h-8 w-40 px-3 text-xs" />
+      <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Tracking / AWB no." aria-label="Tracking number" required className="input h-8 w-40 px-3 text-xs" />
+      <button type="submit" disabled={busy} className="btn btn-primary btn-sm h-8">
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Save
+      </button>
+      <button type="button" onClick={() => setOpen(false)} className="text-xs font-medium hover:underline">Cancel</button>
+    </form>
+  );
+}
 
 export default function AdminOrdersPage() {
   const { ready } = useAdminGuard();
@@ -51,6 +92,13 @@ export default function AdminOrdersPage() {
     setSaveError('');
     const r = await updateOrderStatus(id, status);
     if (!r.saved) setSaveError(`Order #${id}: status changed on this screen but not saved. ${r.message || ''}`);
+  };
+
+  const saveTracking = async (o: Order, courierName: string, trackingNumber: string) => {
+    setSaveError('');
+    const status = o.status === 'delivered' ? 'delivered' : 'shipped';
+    const r = await updateOrderStatus(o.id, status, trackingNumber, courierName);
+    if (!r.saved) setSaveError(`Order #${o.id}: tracking not saved. ${r.message || ''}`);
   };
 
   const countFor = (s: Order['status'] | 'all') => (s === 'all' ? orders.length : orders.filter((o) => o.status === s).length);
@@ -148,7 +196,10 @@ export default function AdminOrdersPage() {
                         {new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
                     </p>
-                    <p className="truncate text-sm font-medium">{o.customerName}</p>
+                    <p className="flex items-center gap-2 truncate text-sm font-medium">
+                      {o.customerName}
+                      {isTestOrderName(o.customerName) && <span className="chip bg-sand text-ink-muted">Test</span>}
+                    </p>
                     <p className="truncate text-xs text-ink-muted">
                       {o.items.map((i) => `${i.productTitle} (${i.selectedSize}) ×${i.quantity}`).join(', ')}
                     </p>
@@ -185,9 +236,26 @@ export default function AdminOrdersPage() {
                   </Link>
                 </div>
               </div>
-              <p className="mt-3 border-t border-line pt-3 text-xs text-ink-muted">
-                Qikink: {o.qikinkOrderId ? <b className="font-mono text-ink">{o.qikinkOrderId}</b> : <span className="text-honey-deep">not sent yet. Place it on board.qikink.com if needed</span>}
-              </p>
+              {o.paymentMethod.includes('ON HOLD') && (
+                <p className="mt-3 rounded-xl bg-ember-soft px-3 py-2 text-xs font-medium text-ember">
+                  ⚠ Not sent for printing: {o.paymentMethod.split('ON HOLD:')[1]?.trim()}
+                </p>
+              )}
+              <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Qikink:{' '}
+                  {o.qikinkOrderId ? (
+                    <b className="font-mono text-ink">{o.qikinkOrderId}</b>
+                  ) : isTestOrderName(o.customerName) ? (
+                    <span>test order, not sent</span>
+                  ) : (
+                    <span className="text-honey-deep" title={o.qikinkSyncMessage}>
+                      not sent{o.qikinkSyncMessage ? ` (${o.qikinkSyncMessage})` : ''}. Place it on board.qikink.com if needed
+                    </span>
+                  )}
+                </p>
+                <TrackingEditor order={o} onSave={saveTracking} />
+              </div>
             </article>
           ))}
         </div>

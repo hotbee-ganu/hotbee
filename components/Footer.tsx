@@ -14,8 +14,6 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
       ['/products', 'All products'],
       ['/products?category=Oversized+Tees', 'Oversized tees'],
       ['/products?category=Premium+Hoodies', 'Hoodies'],
-      ['/products?category=Acid+Wash+Drop', 'Acid wash'],
-      ['/products?category=Accessories+%26+Mugs', 'Accessories'],
     ],
   },
   {

@@ -67,7 +67,7 @@ export function DropReel({ products }: { products: Product[] }) {
       >
         {products.map((product, i) => (
           <div key={product.id} className="w-[68vw] shrink-0 snap-start sm:w-[40vw] lg:w-[300px]">
-            <ProductCard product={product} priority={i < 2} />
+            <ProductCard product={product} priority={i < 2} swipePhotos={false} />
           </div>
         ))}
         <Link

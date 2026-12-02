@@ -5,10 +5,9 @@ import { Product, CartItem, Coupon, Order, Review } from './types';
 import { INITIAL_PRODUCTS, INITIAL_COUPONS, INITIAL_REVIEWS } from './mockData';
 import { SITE } from './siteConfig';
 
-export interface PlaceOrderResult {
-  order: Order;
-  qikink: { success: boolean; mode: string; message: string };
-}
+export type PlaceOrderResult =
+  | { ok: true; order: Order; qikink: { success: boolean; mode: string; message: string } }
+  | { ok: false; error: string };
 
 interface StoreContextType {
   products: Product[];
@@ -112,7 +111,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCart(readJson<CartItem[]>('hotbee_cart', []));
     setWishlist(readJson<string[]>('hotbee_wishlist', []));
     const savedOrders = readJson<Order[] | null>('hotbee_orders', null);
-    if (savedOrders?.length) setOrders(savedOrders);
+    // Drop the old demo order that earlier versions saved into every browser.
+    if (savedOrders?.length) setOrders(savedOrders.filter((o) => o.id !== 'HB-89421'));
     hydrated.current = true;
   }, []);
 
@@ -329,40 +329,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
    * job to Qikink. The order is kept locally either way so the customer always
    * lands on a confirmation page.
    */
+  const appliedCouponRef = useRef(appliedCoupon);
+  appliedCouponRef.current = appliedCoupon;
+
+  /**
+   * Sends the order to the server, which re-prices it, verifies any payment and
+   * creates the real order id. Only a confirmed order empties the bag.
+   */
   const placeOrder = useCallback(
     async (
       draft: Omit<Order, 'id' | 'createdAt' | 'trackingNumber'>,
       payment?: { razorpayOrderId?: string; razorpayPaymentId?: string; razorpaySignature?: string }
     ): Promise<PlaceOrderResult> => {
-      const localOrder = buildOrder(draft);
-
-      let result: PlaceOrderResult = {
-        order: localOrder,
-        qikink: { success: false, mode: 'offline', message: 'Could not reach the fulfilment server.' },
-      };
-
       try {
         const res = await fetch('/api/orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ order: localOrder, ...payment }),
+          body: JSON.stringify({ order: draft, couponCode: appliedCouponRef.current?.code, ...payment }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
         if (res.ok && data?.order) {
-          result = { order: data.order as Order, qikink: data.qikink };
-        } else if (data?.error) {
-          result = { order: localOrder, qikink: { success: false, mode: 'error', message: data.error } };
+          const order = data.order as Order;
+          setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
+          clearCart();
+          return { ok: true, order, qikink: data.qikink };
         }
+        return { ok: false, error: data?.error || 'We could not place your order. Please try again.' };
       } catch {
-        // Fall through with the offline result.
+        return { ok: false, error: 'Network problem - your order was not placed. Please check your connection and try again.' };
       }
-
-      setOrders((prev) => [result.order, ...prev]);
-      clearCart();
-      return result;
     },
-    [buildOrder, clearCart]
+    [clearCart]
   );
 
   const getOrder = useCallback(
@@ -371,8 +369,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return orders.find(
         (o) =>
           o.id.toUpperCase() === query ||
-          o.trackingNumber.toUpperCase() === query ||
-          o.customerPhone.includes(query)
+          (o.trackingNumber && o.trackingNumber.toUpperCase() === query)
       );
     },
     [orders]
@@ -383,13 +380,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const res = await fetch('/api/orders', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data?.orders)) {
-        const remote: Order[] = data.orders;
-        setOrders((prev) => {
-          const ids = new Set(remote.map((o) => o.id));
-          return [...remote, ...prev.filter((o) => !ids.has(o.id))].sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-        });
+        // The database is the source of truth for the admin: show exactly what it has.
+        setOrders(data.orders as Order[]);
         return { ok: true };
       }
       return { ok: false, message: data?.error || 'Could not load orders from the database.' };

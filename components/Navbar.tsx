@@ -9,19 +9,18 @@ import { useStore } from '@/lib/store';
 import { SITE } from '@/lib/siteConfig';
 import { Logo } from './Logo';
 
-const NAV_LINKS = [
-  { label: 'Shop all', href: '/products' },
-  { label: 'Oversized Tees', href: '/products?category=Oversized+Tees' },
-  { label: 'Hoodies', href: '/products?category=Premium+Hoodies' },
-  { label: 'Acid Wash', href: '/products?category=Acid+Wash+Drop' },
-  { label: 'Accessories', href: '/products?category=Accessories+%26+Mugs' },
+const CATEGORY_LINKS = [
+  { label: 'Oversized Tees', category: 'Oversized Tees' },
+  { label: 'Hoodies', category: 'Premium Hoodies' },
+  { label: 'Acid Wash', category: 'Acid Wash Drop' },
+  { label: 'Accessories', category: 'Accessories & Mugs' },
 ];
 
 const ANNOUNCEMENTS = [
   `Free shipping on orders above ₹${SITE.freeShippingThreshold}`,
   'Printed fresh the moment you order',
   'UPI, cards & cash on delivery',
-  'Use WELCOME200 for ₹200 off your first order',
+  'Code WELCOME200: ₹200 off orders above ₹1,499',
 ];
 
 export const Navbar: React.FC = () => {
@@ -37,6 +36,16 @@ export const Navbar: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
+
+  // Only link to categories that have something in them.
+  const NAV_LINKS = useMemo(() => {
+    const live = new Set(products.filter((p) => p.inStock).map((p) => p.category));
+    const cats = CATEGORY_LINKS.filter((c) => live.has(c.category)).map((c) => ({
+      label: c.label,
+      href: `/products?category=${encodeURIComponent(c.category).replace(/%20/g, '+')}`,
+    }));
+    return [{ label: 'Shop all', href: '/products' }, ...cats];
+  }, [products]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);

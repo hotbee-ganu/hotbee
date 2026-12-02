@@ -1,16 +1,18 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import confetti from 'canvas-confetti';
-import { Check, Truck, Printer, ArrowRight, MessageCircle } from 'lucide-react';
+import { Check, Copy, Truck, Printer, ArrowRight, MessageCircle } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { SITE } from '@/lib/siteConfig';
+import { isTestOrderName } from '@/lib/orderUtils';
 
 export default function OrderConfirmationClient({ orderId }: { orderId: string }) {
   const { getOrder } = useStore();
   const order = getOrder(orderId);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -22,11 +24,8 @@ export default function OrderConfirmationClient({ orderId }: { orderId: string }
   if (!order) {
     return (
       <div className="container-x max-w-md py-24 text-center">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-white">
-          <Check className="h-7 w-7" />
-        </span>
-        <h1 className="mt-5 font-display text-2xl font-extrabold">Order #{orderId}</h1>
-        <p className="mt-2 text-sm text-ink-muted">Your order is registered. You can follow its progress any time.</p>
+        <h1 className="font-display text-2xl font-extrabold">Order {orderId}</h1>
+        <p className="mt-2 text-sm text-ink-muted">Track this order with the phone number you used at checkout.</p>
         <Link href={`/track-order?id=${encodeURIComponent(orderId)}`} className="btn btn-primary mt-6">Track this order</Link>
       </div>
     );
@@ -46,12 +45,28 @@ export default function OrderConfirmationClient({ orderId }: { orderId: string }
         </p>
         <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Thank you, {order.customerName.split(' ')[0]}!</h1>
         <p className="mx-auto mt-3 max-w-md text-ink-muted">
-          A confirmation is on its way to <b className="text-ink">{order.customerEmail}</b>. We’ll print your order fresh and ship it within 24–48 hours.
+          We’ll print your order fresh and ship it within 24–48 hours. Keep your order ID handy, you’ll need it (with your phone number) to track it.
         </p>
-        <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-x-6 gap-y-1 rounded-2xl bg-white px-6 py-3 text-sm ring-1 ring-line">
-          <span>Order <b>#{order.id}</b></span>
-          <span className="text-ink-muted">Tracking <b className="text-ink">{order.trackingNumber}</b></span>
+        <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-white px-5 py-3 ring-1 ring-line">
+          <span className="text-sm text-ink-muted">Order ID</span>
+          <span className="font-mono text-lg font-bold tracking-wider">{order.id}</span>
+          <button
+            onClick={() => {
+              navigator.clipboard?.writeText(order.id);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            }}
+            className="btn btn-outline btn-sm h-8"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-leaf" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
         </div>
+        {isTestOrderName(order.customerName) && (
+          <p className="mx-auto mt-4 max-w-md rounded-xl bg-honey-soft px-4 py-2 text-sm text-honey-deep">
+            Test order: saved, but not sent for printing.
+          </p>
+        )}
       </div>
 
       <div className="mt-10 grid gap-5 md:grid-cols-2">
@@ -67,7 +82,7 @@ export default function OrderConfirmationClient({ orderId }: { orderId: string }
         </div>
         <div className="card card-pad">
           <h2 className="text-sm font-semibold">Payment</h2>
-          <p className="mt-3 text-sm text-ink-muted">{order.paymentMethod}</p>
+          <p className="mt-3 text-sm text-ink-muted">{order.paymentStatus === 'paid' ? 'Paid online (UPI / card)' : 'Cash on delivery'}</p>
           <span className={`chip mt-2 ${order.paymentStatus === 'paid' ? 'bg-leaf-soft text-leaf' : 'bg-honey-soft text-honey-deep'}`}>
             {order.paymentStatus === 'paid' ? 'Paid' : 'Pay on delivery'}
           </span>

@@ -102,6 +102,8 @@ export interface Order {
   status: OrderStatus;
   estimatedDelivery: string;
   courierName?: string;
+  /** Last message from the Qikink push (admin only), e.g. why an order was not sent. */
+  qikinkSyncMessage?: string;
 }
 
 export interface Review {

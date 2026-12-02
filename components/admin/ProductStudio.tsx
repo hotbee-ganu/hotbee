@@ -36,6 +36,9 @@ interface ProductStudioProps {
   prefill?: StudioPrefill | null;
 }
 
+/** Photos narrower than this look soft on phones and blurry on laptops. */
+const MIN_PHOTO_WIDTH = 700;
+
 const money = (n: number) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 
 /* ─────────────────────────────────────────────────────────── */
@@ -48,7 +51,9 @@ function PhotoSlot({
   onRemove,
   onPickLibrary,
   onSwap,
+  lowRes,
 }: {
+  lowRes?: number;
   angle: (typeof ANGLES)[number];
   url?: string;
   busy?: boolean;
@@ -118,6 +123,11 @@ function PhotoSlot({
                 Remove
               </button>
             </div>
+            {lowRes ? (
+              <span className="chip absolute right-2 top-2 bg-ember text-white" title={`Only ${lowRes}px wide - upload the full-size mockup`}>
+                Blurry
+              </span>
+            ) : null}
             <span className="absolute left-2 top-2 hidden cursor-grab rounded-full bg-white/90 p-1 text-ink-muted group-hover:block" title="Drag onto another slot to swap">
               <GripVertical className="h-3.5 w-3.5" />
             </span>
@@ -189,6 +199,18 @@ export function ProductStudio({ initial, prefill }: ProductStudioProps) {
   const [library, setLibrary] = useState<LibraryItem[] | null>(null);
 
   const bulkInput = useRef<HTMLInputElement>(null);
+
+  // Flag photos that will look blurry on the store (screenshots, thumbnails).
+  const [lowRes, setLowRes] = useState<Record<string, number>>({});
+  useEffect(() => {
+    for (const url of Object.values(slots)) {
+      if (!url || url in lowRes) continue;
+      const img = new window.Image();
+      img.onload = () => setLowRes((m) => ({ ...m, [url]: img.naturalWidth }));
+      img.src = url;
+    }
+  }, [slots]); // eslint-disable-line react-hooks/exhaustive-deps
+  const blurry = (url?: string) => Boolean(url && lowRes[url] && lowRes[url] < MIN_PHOTO_WIDTH);
 
   /* Prefill from the design library ("Create product from selected"). */
   useEffect(() => {
@@ -579,6 +601,15 @@ export function ProductStudio({ initial, prefill }: ProductStudioProps) {
             </button>
           </div>
 
+          {Object.values(slots).some((u) => blurry(u)) && (
+            <div className="mt-5">
+              <Notice tone="error">
+                Some photos are very small and will look <b>blurry</b> to shoppers. Don’t use screenshots: on Qikink, open the
+                design and use <b>Download mockup</b> to get the full-size image, then press <b>Replace</b> on the red-tagged photo.
+              </Notice>
+            </div>
+          )}
+
           <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
             {ANGLES.map((angle) => (
               <PhotoSlot
@@ -590,6 +621,7 @@ export function ProductStudio({ initial, prefill }: ProductStudioProps) {
                 onRemove={() => setSlot(angle.key, undefined)}
                 onPickLibrary={() => openPicker(angle.key)}
                 onSwap={(from) => swapSlots(from, angle.key)}
+                lowRes={blurry(slots[angle.key]) ? lowRes[slots[angle.key]!] : undefined}
               />
             ))}
           </div>
@@ -764,6 +796,16 @@ export function ProductStudio({ initial, prefill }: ProductStudioProps) {
             ) : (
               <p className="mb-4 flex items-center gap-2 text-sm font-medium text-leaf">
                 <Sparkles className="h-4 w-4" /> Ready to {isEdit ? 'save' : 'publish'}
+              </p>
+            )}
+            {!form.sku.trim() && (
+              <p className="mb-3 flex items-start gap-2 text-xs text-ember">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> No Qikink SKU: orders for this product won’t print automatically.
+              </p>
+            )}
+            {!slots.back && slots.front && (
+              <p className="mb-3 flex items-start gap-2 text-xs text-honey-deep">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> No back photo yet. Shoppers like to see both sides.
               </p>
             )}
             {hasLocalPhotos && (

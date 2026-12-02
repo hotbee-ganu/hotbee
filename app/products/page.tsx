@@ -70,7 +70,7 @@ function ProductsContent() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {!wishlistOnly ? (
             <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
-              {['All', ...CATEGORY_NAMES].map((cat) => (
+              {['All', ...CATEGORY_NAMES.filter((c) => c === category || products.some((p) => p.inStock && p.category === c))].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setCategory(cat)}

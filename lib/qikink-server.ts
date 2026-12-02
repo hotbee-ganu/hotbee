@@ -162,7 +162,8 @@ export const buildQikinkOrderPayload = (order: Order, skuByProductId: Record<str
     gateway: isCod ? 'COD' : 'Prepaid',
     total_order_value: String(order.totalAmount),
     line_items: order.items.map((item) => {
-      const sku = buildQikinkSku(skuByProductId[item.productId], item.selectedSize) || 'MRnHs-Bk-M';
+      // Never guess a garment in live mode: a missing SKU must stop the order, not print a blank tee.
+      const sku = buildQikinkSku(skuByProductId[item.productId], item.selectedSize) || (isSandbox ? 'MRnHs-Bk-M' : '');
       return {
         search_from_my_products: isSandbox ? 0 : 1,
         ...(isSandbox ? { print_type_id: 1 } : {}),

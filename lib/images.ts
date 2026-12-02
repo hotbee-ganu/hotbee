@@ -94,7 +94,15 @@ export const guessAngle = (fileName: string): AngleKey | null => {
 };
 
 /** "hotbee-honey-tee-front.png" -> "Honey Tee" style product title. */
-export const titleFromFileName = (fileName: string) =>
+export const titleFromFileName = (fileName: string) => {
+  const title = rawTitleFromFileName(fileName);
+  // Camera / screenshot names ("Screenshot 2026 11 30", "IMG 2041") make bad product names.
+  if (/^(screenshot|screen shot|img|image|photo|whatsapp|pxl|dsc|untitled|download)\b/i.test(title)) return '';
+  if ((title.match(/\d/g) || []).length > title.replace(/\s/g, '').length / 2) return '';
+  return title;
+};
+
+const rawTitleFromFileName = (fileName: string) =>
   fileName
     .replace(/\.[^.]+$/, '')
     .replace(/(^|[-_\s])(front|back|rear|left|right|side|detail|closeup|model|fr|bk|mockup|final|v\d+)(?=$|[-_\s])/gi, ' ')

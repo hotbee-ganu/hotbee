@@ -36,6 +36,11 @@ Every product has **one page with all its photos**: front, back, sides. You neve
 5. Check the **Store preview** on the right (tap *Front / Back* to see both sides).
 6. Tap **Publish to store**. Done, it's live.
 
+### Photo quality: very important
+- **Never use screenshots.** On Qikink use **Download mockup** to get the full-size image.
+- If a photo is too small, the admin shows a red **Blurry** tag on it. Press **Replace** and upload the full-size file.
+- Always fill in the **Qikink SKU**. Without it, orders for that product are **not** sent to Qikink automatically.
+
 ### Forgot the back photo? / Want to change something?
 1. Go to **Products**. Any product without a back photo shows a yellow **"Add back photo"** tag.
 2. Tap **Edit**, drop the back photo into the **Back** slot, tap **Save changes**.
@@ -66,14 +71,18 @@ Delivery completed → Money lands in your bank account!
 
 ---
 
-## 4. HOW TO TEST A REAL ORDER RIGHT NOW
+## 4. TEST ORDERS (SAFE: NOTHING GETS PRINTED)
+
+Start the customer's name with **TEST** (for example *TEST Ravi*). That order is saved and shows in Admin → Orders with a grey **Test** tag, but it is **never sent to Qikink**. Use Cash on delivery for test orders. Online payments are real money.
+
+## 4b. HOW TO TEST A REAL ORDER
 
 ### A. Test from Customer Side:
 1. Open **https://hotbee.netlify.app**.
 2. Click any product and select a size (e.g., **L**).
 3. Tap **Add to Cart** → **Proceed to Checkout**.
 4. Enter test delivery address & mobile number.
-5. Apply promo code: `WELCOME200` (₹200 off) or `HOTBEE10` (10% off above ₹1,499).
+5. Apply promo code: `WELCOME200` (₹200 off) or `HOTBEE10` (10% off above ₹999).
 6. Choose **Razorpay UPI** to test live checkout.
 7. Check the confirmation screen & download the Tax Invoice.
 
